@@ -5,6 +5,12 @@
 import { DormGroup, Member, Task, Poll, CleaningLog, VoteDecision } from '../types';
 
 export interface IDataProvider {
+  restoreSession(session: { dormId: string; memberId: string }): Promise<{
+    dorm: DormGroup;
+    member: Member;
+  } | null>;
+  switchDemoMember?(dormId: string, memberId: string): Promise<{ dorm: DormGroup; member: Member }>;
+  logout?(): Promise<void>;
   // 认证与群组
   joinOrCreateDorm(params: {
     dormName?: string;
@@ -24,12 +30,13 @@ export interface IDataProvider {
   // 任务管理
   createTask(params: {
     dormId: string;
+    actorId: string;
     title: string;
     description: string;
     rosterMemberIds: string[];
   }): Promise<Task>;
 
-  updateTaskRoster(taskId: string, memberIdsInOrder: string[]): Promise<void>;
+  updateTaskRoster(taskId: string, memberIdsInOrder: string[], actorId: string): Promise<void>;
 
   // 投票系统
   createPoll(params: {

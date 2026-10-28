@@ -14,7 +14,6 @@ export interface Member {
   id: string;
   dormId: string;
   name: string;
-  pinCode: string;
   role: MemberRole;
   avatarColor: string;
   expoPushToken?: string;
@@ -61,6 +60,8 @@ export interface Poll {
   status: PollStatus;
   createdAt: string;
   resolvedAt?: string;
+  expiresAt?: string;
+  eligibleMemberIds?: string[];
   votes: PollVote[];
   agreeCount: number;
   disagreeCount: number;

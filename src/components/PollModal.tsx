@@ -10,10 +10,10 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { Task, Poll } from '../types';
 import { useDorm } from '../context/DormContext';
+import { useFeedback } from './FeedbackProvider';
 import {
   X,
   ThumbsUp,
@@ -33,11 +33,13 @@ interface PollModalProps {
 export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) => {
   const { currentMember, members, castVote, leaderResolvePoll } = useDorm();
   const [loading, setLoading] = useState(false);
+  const { notify, confirm } = useFeedback();
 
   if (!task || !task.activePoll) return null;
 
   const poll: Poll = task.activePoll;
   const isLeader = currentMember?.role === 'LEADER';
+  const eligible = !poll.eligibleMemberIds || poll.eligibleMemberIds.includes(currentMember?.id || '');
 
   // 当前用户的投票选择
   const myVote = poll.votes.find((v) => v.memberId === currentMember?.id);
@@ -47,42 +49,29 @@ export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) 
   const agreeProgress = Math.min(1, poll.agreeCount / threshold);
 
   const handleVote = async (decision: 'AGREE' | 'DISAGREE') => {
+    if (loading) return;
     try {
       setLoading(true);
       await castVote(poll.id, decision);
-      if (decision === 'AGREE') {
-        Alert.alert('投票成功', '您已投出赞成票！一旦票数过半将自动触发强提醒通知。');
-      }
-    } catch (err: any) {
-      Alert.alert('投票失败', err.message || '网络错误');
-    } finally {
-      setLoading(false);
-    }
+    } catch (err) {
+      notify('投票失败', err instanceof Error ? err.message : '请重试');
+    } finally { setLoading(false); }
   };
 
-  const handleLeaderResolve = (approve: boolean) => {
-    Alert.alert(
-      approve ? '舍长一票通过' : '舍长直接驳回',
-      approve
-        ? `确认直接裁决「${task.title}」已达到脏污标准？将直接下发清洁令催促 ${poll.targetMemberName}。`
-        : `确认判定「${task.title}」无需打扫？投票将被撤销。`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: approve ? '直接通过' : '直接驳回',
-          style: approve ? 'default' : 'destructive',
-          onPress: async () => {
-            try {
-              setLoading(true);
-              await leaderResolvePoll(poll.id, approve);
-              onClose();
-            } finally {
-              setLoading(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleLeaderResolve = async (approve: boolean) => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const accepted = await confirm(approve ? '舍长一票通过' : '舍长直接驳回',
+        approve ? `确认「${task.title}」需要打扫，由 ${poll.targetMemberName} 负责？` : `确认「${task.title}」暂时无需打扫，关闭本次投票？`,
+        approve ? '直接通过' : '直接驳回', !approve);
+      if (accepted) {
+        await leaderResolvePoll(poll.id, approve);
+        onClose();
+      }
+    } catch (err) {
+      notify('裁决失败', err instanceof Error ? err.message : '请重试');
+    } finally { setLoading(false); }
   };
 
   return (
@@ -95,7 +84,7 @@ export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) 
               <Text style={styles.sheetTitle}>清洁评议投票</Text>
               <Text style={styles.sheetSubTitle}>{task.title}</Text>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="关闭投票">
               <X size={20} color="#64748B" />
             </TouchableOpacity>
           </View>
@@ -131,7 +120,7 @@ export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) 
                 <View style={[styles.progressBarFill, { width: `${agreeProgress * 100}%` }]} />
               </View>
               <Text style={styles.progressHint}>
-                宿舍共 {members.length} 人，只需 {threshold} 人赞成或舍长同意即可触发清洁令。
+                本次只需 {threshold} 人赞成或舍长同意即可通过；24 小时未通过会自动结束。
               </Text>
             </View>
 
@@ -199,6 +188,7 @@ export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) 
           </ScrollView>
 
           {/* 底部用户投票按钮栏 */}
+          {!eligible && <Text style={{ paddingHorizontal: 20, color: '#B45309' }}>你在本轮投票发起后加入，可从下一轮参与。</Text>}
           <View style={styles.footerActions}>
             <TouchableOpacity
               style={[
@@ -206,8 +196,9 @@ export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) 
                 styles.voteAgreeBtn,
                 myVote?.decision === 'AGREE' && styles.voteBtnSelected,
               ]}
+              accessibilityRole="button"
               onPress={() => handleVote('AGREE')}
-              disabled={loading}
+              disabled={loading || !eligible || myVote?.decision === 'AGREE'}
               activeOpacity={0.8}
             >
               <ThumbsUp size={18} color="#FFFFFF" />
@@ -222,8 +213,9 @@ export const PollModal: React.FC<PollModalProps> = ({ visible, task, onClose }) 
                 styles.voteDisagreeBtn,
                 myVote?.decision === 'DISAGREE' && styles.voteBtnSelected,
               ]}
+              accessibilityRole="button"
               onPress={() => handleVote('DISAGREE')}
-              disabled={loading}
+              disabled={loading || !eligible || myVote?.decision === 'DISAGREE'}
               activeOpacity={0.8}
             >
               <ThumbsDown size={18} color="#475569" />

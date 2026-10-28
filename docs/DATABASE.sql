@@ -1,226 +1,480 @@
--- ==============================================================================
--- 宿舍清洁管理系统 (DormCleaner) - Supabase / PostgreSQL 完整数据库定义与触发器
--- ==============================================================================
-
--- 启用扩展（UUID生成）
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-
--- 1. 宿舍群组表 (dorm_groups)
-CREATE TABLE IF NOT EXISTS dorm_groups (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(100) NOT NULL,
-    code VARCHAR(16) UNIQUE NOT NULL, -- 6-8位邀请码，如 DORM602
-    leader_id UUID,                  -- 舍长ID，创建后由member回填
-    webhook_url TEXT,                 -- 可选：微信/钉钉群机器人 Webhook
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 2. 宿舍成员表 (members)
-CREATE TABLE IF NOT EXISTS members (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    dorm_id UUID NOT NULL REFERENCES dorm_groups(id) ON DELETE CASCADE,
-    name VARCHAR(50) NOT NULL,
-    pin_code VARCHAR(32) NOT NULL DEFAULT '1234', -- 简易免密验证或PIN码
-    role VARCHAR(16) NOT NULL DEFAULT 'MEMBER',    -- 'LEADER' (舍长), 'MEMBER' (室友)
-    avatar_color VARCHAR(16) DEFAULT '#3B82F6',   -- 随机个性化头像底色
-    expo_push_token TEXT,                         -- 手机推送 Token
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    CONSTRAINT unique_name_per_dorm UNIQUE (dorm_id, name)
-);
-
--- 外键关联回填
-ALTER TABLE dorm_groups 
-    DROP CONSTRAINT IF EXISTS fk_dorm_leader;
-ALTER TABLE dorm_groups 
-    ADD CONSTRAINT fk_dorm_leader FOREIGN KEY (leader_id) REFERENCES members(id) ON DELETE SET NULL;
-
--- 3. 清洁项目表 (tasks)
-CREATE TABLE IF NOT EXISTS tasks (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    dorm_id UUID NOT NULL REFERENCES dorm_groups(id) ON DELETE CASCADE,
-    title VARCHAR(100) NOT NULL,                  -- '扫厕所', '刷洗脸池', '倒垃圾'
-    description TEXT DEFAULT '',
-    status VARCHAR(32) NOT NULL DEFAULT 'CLEAN',  -- 'CLEAN'(正常), 'VOTING'(投票中), 'PENDING_CLEAN'(待打扫)
-    current_roster_index INT NOT NULL DEFAULT 0,  -- 当前轮班指针索引 (0 .. N-1)
-    last_cleaned_at TIMESTAMPTZ,
-    last_cleaned_by UUID REFERENCES members(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 4. 任务轮换排班队列 (task_rosters)
-CREATE TABLE IF NOT EXISTS task_rosters (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-    member_id UUID NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-    order_index INT NOT NULL,                     -- 轮流顺位: 0, 1, 2, ...
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    CONSTRAINT unique_task_member UNIQUE (task_id, member_id)
-);
-
--- 5. 投票表 (polls)
-CREATE TABLE IF NOT EXISTS polls (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    dorm_id UUID NOT NULL REFERENCES dorm_groups(id) ON DELETE CASCADE,
-    task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-    initiator_id UUID NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-    target_member_id UUID NOT NULL REFERENCES members(id) ON DELETE CASCADE, -- 当前应打扫人
-    reason VARCHAR(255) DEFAULT '感觉有点脏了，发起大家投票',
-    status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE', -- 'ACTIVE'(投票中), 'APPROVED'(已判定脏), 'REJECTED'(驳回/未过半)
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    resolved_at TIMESTAMPTZ
-);
-
--- 6. 投票选票表明细 (poll_votes)
-CREATE TABLE IF NOT EXISTS poll_votes (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    poll_id UUID NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
-    member_id UUID NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-    decision VARCHAR(16) NOT NULL,                -- 'AGREE'(确实脏了), 'DISAGREE'(觉得还好)
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    CONSTRAINT unique_member_vote UNIQUE (poll_id, member_id)
-);
-
--- 7. 打扫历史记录表 (cleaning_logs)
-CREATE TABLE IF NOT EXISTS cleaning_logs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-    member_id UUID NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-    poll_id UUID REFERENCES polls(id) ON DELETE SET NULL,
-    cleaned_at TIMESTAMPTZ DEFAULT NOW(),
-    note TEXT
-);
-
--- ==============================================================================
--- 核心索引 (Indexes)
--- ==============================================================================
-CREATE INDEX IF NOT EXISTS idx_members_dorm ON members(dorm_id);
-CREATE INDEX IF NOT EXISTS idx_tasks_dorm ON tasks(dorm_id);
-CREATE INDEX IF NOT EXISTS idx_rosters_task ON task_rosters(task_id, order_index);
-CREATE INDEX IF NOT EXISTS idx_polls_active ON polls(task_id, status);
-CREATE INDEX IF NOT EXISTS idx_votes_poll ON poll_votes(poll_id);
-
--- ==============================================================================
--- 核心业务函数：计票与自动裁决触发器
--- ==============================================================================
-
--- 1. 计票与状态跃迁函数
-CREATE OR REPLACE FUNCTION check_poll_threshold()
-RETURNS TRIGGER AS $$
-DECLARE
-    v_dorm_id UUID;
-    v_task_id UUID;
-    v_target_member_id UUID;
-    v_total_members INT;
-    v_agree_votes INT;
-    v_threshold INT;
-    v_leader_id UUID;
-    v_is_leader_vote BOOLEAN := FALSE;
+-- DormCleaner cloud schema v2. Run ONCE in a NEW Supabase project's SQL Editor.
+-- Does not migrate or delete v1 data. See DATABASE.md before touching an existing project.
+BEGIN;
+DO $$
 BEGIN
-    -- 获取该投票关联的宿舍、任务与目标责任人
-    SELECT dorm_id, task_id, target_member_id INTO v_dorm_id, v_task_id, v_target_member_id
-    FROM polls WHERE id = NEW.poll_id;
+  IF to_regclass('public.dorm_groups') IS NOT NULL THEN
+    RAISE EXCEPTION 'DormCleaner tables already exist. Do not overwrite data; use a new Supabase project or the migration procedure in DATABASE.md.';
+  END IF;
+END $$;
 
-    -- 获取宿舍总人数与舍长ID
-    SELECT count(*), d.leader_id INTO v_total_members, v_leader_id
-    FROM members m
-    JOIN dorm_groups d ON d.id = m.dorm_id
-    WHERE m.dorm_id = v_dorm_id
-    GROUP BY d.leader_id;
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+ALTER EXTENSION pgcrypto SET SCHEMA extensions;
+CREATE SCHEMA IF NOT EXISTS dorm_private;
+REVOKE ALL ON SCHEMA dorm_private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA dorm_private TO authenticated;
 
-    -- 计算赞成票数
-    SELECT count(*) INTO v_agree_votes
-    FROM poll_votes
-    WHERE poll_id = NEW.poll_id AND decision = 'AGREE';
+CREATE TABLE public.dorm_groups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+  code text NOT NULL UNIQUE CHECK (code ~ '^[A-Z0-9]{6}$'),
+  leader_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.members (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  dorm_id uuid NOT NULL REFERENCES public.dorm_groups(id) ON DELETE CASCADE,
+  auth_user_id uuid NOT NULL REFERENCES auth.users(id),
+  join_order bigint GENERATED ALWAYS AS IDENTITY,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+  role text NOT NULL CHECK (role IN ('LEADER', 'MEMBER')),
+  avatar_color text NOT NULL DEFAULT '#2563EB',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (dorm_id, name), UNIQUE (dorm_id, auth_user_id)
+);
+ALTER TABLE public.dorm_groups ADD CONSTRAINT fk_dorm_leader FOREIGN KEY (leader_id) REFERENCES public.members(id);
+CREATE TABLE dorm_private.member_credentials (
+  member_id uuid PRIMARY KEY REFERENCES public.members(id) ON DELETE CASCADE,
+  pin_hash text NOT NULL,
+  failed_attempts integer NOT NULL DEFAULT 0,
+  locked_until timestamptz
+);
+CREATE TABLE public.tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  dorm_id uuid NOT NULL REFERENCES public.dorm_groups(id) ON DELETE CASCADE,
+  title text NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+  description text NOT NULL DEFAULT '' CHECK (length(description) <= 1000),
+  status text NOT NULL DEFAULT 'CLEAN' CHECK (status IN ('CLEAN', 'VOTING', 'PENDING_CLEAN')),
+  current_roster_index integer NOT NULL DEFAULT 0 CHECK (current_roster_index >= 0),
+  member_cutoff bigint NOT NULL DEFAULT 0,
+  last_cleaned_at timestamptz,
+  last_cleaned_by uuid REFERENCES public.members(id),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.task_rosters (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  task_id uuid NOT NULL REFERENCES public.tasks(id) ON DELETE CASCADE,
+  member_id uuid NOT NULL REFERENCES public.members(id) ON DELETE CASCADE,
+  order_index integer NOT NULL CHECK (order_index >= 0),
+  UNIQUE (task_id, member_id), UNIQUE (task_id, order_index)
+);
+CREATE TABLE public.polls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  dorm_id uuid NOT NULL REFERENCES public.dorm_groups(id) ON DELETE CASCADE,
+  task_id uuid NOT NULL REFERENCES public.tasks(id) ON DELETE CASCADE,
+  initiator_id uuid NOT NULL REFERENCES public.members(id),
+  target_member_id uuid NOT NULL REFERENCES public.members(id),
+  reason text NOT NULL DEFAULT '' CHECK (length(reason) <= 255),
+  status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'APPROVED', 'REJECTED')),
+  threshold integer NOT NULL CHECK (threshold > 0),
+  eligible_member_ids uuid[] NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  resolved_at timestamptz
+);
+CREATE UNIQUE INDEX one_active_poll_per_task ON public.polls(task_id) WHERE status = 'ACTIVE';
+CREATE TABLE public.poll_votes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  poll_id uuid NOT NULL REFERENCES public.polls(id) ON DELETE CASCADE,
+  member_id uuid NOT NULL REFERENCES public.members(id),
+  decision text NOT NULL CHECK (decision IN ('AGREE', 'DISAGREE')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (poll_id, member_id)
+);
+CREATE TABLE public.cleaning_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  task_id uuid NOT NULL REFERENCES public.tasks(id) ON DELETE CASCADE,
+  member_id uuid NOT NULL REFERENCES public.members(id),
+  poll_id uuid NOT NULL UNIQUE REFERENCES public.polls(id),
+  cleaned_at timestamptz NOT NULL DEFAULT now(),
+  note text NOT NULL DEFAULT '' CHECK (length(note) <= 1000)
+);
+CREATE INDEX members_auth_idx ON public.members(auth_user_id, dorm_id);
+CREATE INDEX tasks_dorm_idx ON public.tasks(dorm_id);
+CREATE INDEX polls_dorm_idx ON public.polls(dorm_id, status);
+CREATE INDEX logs_task_idx ON public.cleaning_logs(task_id, cleaned_at DESC);
 
-    -- 判断是否舍长赞成
-    IF NEW.member_id = v_leader_id AND NEW.decision = 'AGREE' THEN
-        v_is_leader_vote := TRUE;
-    END IF;
-
-    -- 阈值设定：过半数 (ceil(N / 2.0))
-    v_threshold := CEIL(v_total_members::numeric / 2.0);
-
-    -- 如果达到过半数或者舍长直接赞成
-    IF v_agree_votes >= v_threshold OR v_is_leader_vote THEN
-        -- 1. 更新投票为 APPROVED
-        UPDATE polls 
-        SET status = 'APPROVED', resolved_at = NOW() 
-        WHERE id = NEW.poll_id AND status = 'ACTIVE';
-
-        -- 2. 更新任务状态为 PENDING_CLEAN
-        UPDATE tasks 
-        SET status = 'PENDING_CLEAN' 
-        WHERE id = v_task_id;
-    END IF;
-
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
--- 绑定投票插入触发器
-DROP TRIGGER IF EXISTS trigger_tally_votes ON poll_votes;
-CREATE TRIGGER trigger_tally_votes
-AFTER INSERT OR UPDATE ON poll_votes
-FOR EACH ROW
-EXECUTE FUNCTION check_poll_threshold();
-
-
--- 2. 完成打扫任务与轮换指针自增存储过程
-CREATE OR REPLACE FUNCTION complete_cleaning(
-    p_task_id UUID,
-    p_member_id UUID,
-    p_note TEXT DEFAULT ''
-)
-RETURNS JSONB AS $$
-DECLARE
-    v_roster_count INT;
-    v_current_index INT;
-    v_next_index INT;
-    v_poll_id UUID;
+-- Helpers are outside the exposed API schema. Privileged functions always pin search_path.
+CREATE FUNCTION dorm_private.is_member(p_dorm_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT EXISTS (SELECT 1 FROM public.members WHERE dorm_id = p_dorm_id AND auth_user_id = (SELECT auth.uid()));
+$$;
+CREATE FUNCTION dorm_private.can_read_task(p_task_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT EXISTS (SELECT 1 FROM public.tasks t JOIN public.members m ON m.dorm_id = t.dorm_id
+    WHERE t.id = p_task_id AND m.auth_user_id = (SELECT auth.uid()));
+$$;
+CREATE FUNCTION dorm_private.can_read_poll(p_poll_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT EXISTS (SELECT 1 FROM public.polls p JOIN public.members m ON m.dorm_id = p.dorm_id
+    WHERE p.id = p_poll_id AND m.auth_user_id = (SELECT auth.uid()));
+$$;
+CREATE FUNCTION dorm_private.require_actor(p_dorm_id uuid, p_actor_id uuid, p_leader boolean DEFAULT false)
+RETURNS public.members LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_member public.members;
 BEGIN
-    -- 检查任务状态
-    SELECT current_roster_index INTO v_current_index FROM tasks WHERE id = p_task_id;
-    IF NOT FOUND THEN
-        RETURN jsonb_build_object('success', false, 'message', 'Task not found');
-    END IF;
+  SELECT * INTO v_member FROM public.members
+    WHERE id = p_actor_id AND dorm_id = p_dorm_id AND auth_user_id = auth.uid();
+  IF NOT FOUND OR (p_leader AND v_member.role <> 'LEADER') THEN
+    RAISE EXCEPTION '没有操作权限，请重新登录或联系舍长' USING ERRCODE = '42501';
+  END IF;
+  RETURN v_member;
+END $$;
 
-    -- 获取该任务的排班总人数
-    SELECT count(*) INTO v_roster_count FROM task_rosters WHERE task_id = p_task_id;
-    IF v_roster_count = 0 THEN
-        v_next_index := 0;
+-- Append new members only when a task is CLEAN. Active poll eligibility and responsibility stay fixed.
+CREATE FUNCTION dorm_private.sync_roster(p_task_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_task public.tasks; v_member public.members; v_index integer;
+BEGIN
+  SELECT * INTO v_task FROM public.tasks WHERE id = p_task_id FOR UPDATE;
+  IF v_task.status <> 'CLEAN' THEN RETURN; END IF;
+  SELECT count(*) INTO v_index FROM public.task_rosters WHERE task_id = p_task_id;
+  FOR v_member IN SELECT m.* FROM public.members m WHERE m.dorm_id = v_task.dorm_id
+    AND m.join_order > v_task.member_cutoff
+    AND NOT EXISTS (SELECT 1 FROM public.task_rosters r WHERE r.task_id = p_task_id AND r.member_id = m.id)
+    ORDER BY m.join_order LOOP
+    INSERT INTO public.task_rosters(task_id, member_id, order_index) VALUES (p_task_id, v_member.id, v_index);
+    v_index := v_index + 1;
+  END LOOP;
+  UPDATE public.tasks SET member_cutoff = (SELECT coalesce(max(join_order), 0) FROM public.members WHERE dorm_id = v_task.dorm_id),
+    updated_at = now() WHERE id = p_task_id;
+END $$;
+CREATE FUNCTION dorm_private.expire_polls(p_dorm_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_poll public.polls;
+BEGIN
+  FOR v_poll IN SELECT * FROM public.polls WHERE dorm_id = p_dorm_id
+    AND status = 'ACTIVE' AND expires_at <= now() ORDER BY task_id FOR UPDATE LOOP
+    UPDATE public.polls SET status = 'REJECTED', resolved_at = now(), updated_at = now() WHERE id = v_poll.id;
+    UPDATE public.tasks SET status = 'CLEAN', updated_at = now() WHERE id = v_poll.task_id AND status = 'VOTING';
+    PERFORM dorm_private.sync_roster(v_poll.task_id);
+  END LOOP;
+END $$;
+
+CREATE FUNCTION dorm_private.member_json(p_member public.members) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', p_member.id, 'dormId', p_member.dorm_id, 'name', p_member.name,
+    'role', p_member.role, 'avatarColor', p_member.avatar_color, 'createdAt', p_member.created_at);
+$$;
+CREATE FUNCTION dorm_private.poll_json(p_poll_id uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', p.id, 'dormId', p.dorm_id, 'taskId', p.task_id, 'taskTitle', t.title,
+    'initiatorId', p.initiator_id, 'initiatorName', i.name, 'targetMemberId', p.target_member_id,
+    'targetMemberName', m.name, 'reason', p.reason, 'status', p.status, 'createdAt', p.created_at,
+    'resolvedAt', p.resolved_at, 'threshold', p.threshold,
+    'expiresAt', p.expires_at, 'eligibleMemberIds', p.eligible_member_ids,
+    'agreeCount', (SELECT count(*) FROM public.poll_votes WHERE poll_id = p.id AND decision = 'AGREE'),
+    'disagreeCount', (SELECT count(*) FROM public.poll_votes WHERE poll_id = p.id AND decision = 'DISAGREE'),
+    'votes', coalesce((SELECT jsonb_agg(jsonb_build_object('id', v.id, 'pollId', v.poll_id,
+      'memberId', v.member_id, 'memberName', vm.name, 'decision', v.decision, 'createdAt', v.created_at)
+      ORDER BY v.created_at, v.id) FROM public.poll_votes v JOIN public.members vm ON vm.id = v.member_id
+      WHERE v.poll_id = p.id), '[]'::jsonb))
+  FROM public.polls p JOIN public.tasks t ON t.id = p.task_id
+    JOIN public.members i ON i.id = p.initiator_id JOIN public.members m ON m.id = p.target_member_id
+  WHERE p.id = p_poll_id AND dorm_private.is_member(p.dorm_id);
+$$;
+CREATE FUNCTION dorm_private.task_json(p_task_id uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', t.id, 'dormId', t.dorm_id, 'title', t.title, 'description', t.description,
+    'status', t.status, 'currentRosterIndex', t.current_roster_index, 'lastCleanedAt', t.last_cleaned_at,
+    'lastCleanedByName', m.name,
+    'rosters', coalesce((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'taskId', r.task_id,
+      'memberId', r.member_id, 'memberName', rm.name, 'orderIndex', r.order_index, 'avatarColor', rm.avatar_color)
+      ORDER BY r.order_index) FROM public.task_rosters r JOIN public.members rm ON rm.id = r.member_id
+      WHERE r.task_id = t.id), '[]'::jsonb),
+    'activePoll', (SELECT dorm_private.poll_json(p.id) FROM public.polls p WHERE p.task_id = t.id AND p.status = 'ACTIVE'))
+  FROM public.tasks t LEFT JOIN public.members m ON m.id = t.last_cleaned_by
+  WHERE t.id = p_task_id AND dorm_private.is_member(t.dorm_id);
+$$;
+CREATE FUNCTION dorm_private.dorm_json(p_dorm_id uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', d.id, 'name', d.name, 'code', d.code, 'leaderId', d.leader_id, 'createdAt', d.created_at)
+  FROM public.dorm_groups d WHERE d.id = p_dorm_id AND dorm_private.is_member(d.id);
+$$;
+
+CREATE FUNCTION dorm_private.join_or_create_dorm(
+  p_dorm_name text, p_dorm_code text, p_member_name text, p_pin text, p_is_creating boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_dorm public.dorm_groups; v_member public.members; v_credential dorm_private.member_credentials;
+  v_code text; v_task uuid; v_name text := btrim(p_member_name); v_attempts integer;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION '请先登录' USING ERRCODE = '42501'; END IF;
+  IF v_name IS NULL OR length(v_name) NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION '昵称须为 1 至 50 个字符'; END IF;
+  IF p_pin IS NULL OR p_pin !~ '^[0-9]{4,6}$' THEN RAISE EXCEPTION 'PIN 须为 4 至 6 位数字'; END IF;
+  IF p_is_creating THEN
+    IF p_dorm_name IS NULL OR length(btrim(p_dorm_name)) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION '请输入宿舍名称（最多 100 字）'; END IF;
+    -- Random six-character hex code, uniqueness enforced by the database, collision retried.
+    LOOP
+      v_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+      BEGIN
+        INSERT INTO public.dorm_groups(name, code) VALUES (btrim(p_dorm_name), v_code) RETURNING * INTO v_dorm;
+        EXIT;
+      EXCEPTION WHEN unique_violation THEN NULL;
+      END;
+    END LOOP;
+    INSERT INTO public.members(dorm_id, auth_user_id, name, role)
+      VALUES (v_dorm.id, auth.uid(), v_name, 'LEADER') RETURNING * INTO v_member;
+    INSERT INTO dorm_private.member_credentials(member_id, pin_hash)
+      VALUES (v_member.id, extensions.crypt(p_pin, extensions.gen_salt('bf', 10)));
+    UPDATE public.dorm_groups SET leader_id = v_member.id WHERE id = v_dorm.id;
+    INSERT INTO public.tasks(dorm_id, title, description, member_cutoff) VALUES
+      (v_dorm.id, '卫生间深度保洁', '洗手台、马桶和地面清洁', v_member.join_order),
+      (v_dorm.id, '洗漱水池与镜面清洁', '清理水垢、毛发并擦亮镜面', v_member.join_order);
+    INSERT INTO public.task_rosters(task_id, member_id, order_index)
+      SELECT id, v_member.id, 0 FROM public.tasks WHERE dorm_id = v_dorm.id;
+  ELSE
+    SELECT * INTO v_dorm FROM public.dorm_groups WHERE code = upper(btrim(p_dorm_code)) FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION '邀请码不正确，请核对后重试'; END IF;
+    SELECT * INTO v_member FROM public.members WHERE dorm_id = v_dorm.id AND name = v_name FOR UPDATE;
+    IF FOUND THEN
+      SELECT * INTO v_credential FROM dorm_private.member_credentials WHERE member_id = v_member.id FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION '成员凭据不存在，请联系舍长'; END IF;
+      IF v_credential.locked_until > now() THEN
+        RETURN jsonb_build_object('error', 'PIN 尝试过多，请 15 分钟后重试');
+      END IF;
+      IF extensions.crypt(p_pin, v_credential.pin_hash) <> v_credential.pin_hash THEN
+        v_attempts := CASE WHEN v_credential.locked_until IS NOT NULL THEN 1 ELSE v_credential.failed_attempts + 1 END;
+        UPDATE dorm_private.member_credentials SET failed_attempts = v_attempts,
+          locked_until = CASE WHEN v_attempts >= 5 THEN now() + interval '15 minutes' ELSE NULL END
+          WHERE member_id = v_member.id;
+        RETURN jsonb_build_object('error', '昵称已存在且 PIN 不匹配（连续失败 5 次会锁定 15 分钟）');
+      END IF;
+      IF EXISTS (SELECT 1 FROM public.members WHERE dorm_id = v_dorm.id AND auth_user_id = auth.uid() AND id <> v_member.id) THEN
+        RAISE EXCEPTION '此设备已登录本宿舍的其他成员，请先退出再切换账号';
+      END IF;
+      UPDATE public.members SET auth_user_id = auth.uid() WHERE id = v_member.id RETURNING * INTO v_member;
+      UPDATE dorm_private.member_credentials SET failed_attempts = 0, locked_until = NULL WHERE member_id = v_member.id;
     ELSE
-        v_next_index := (v_current_index + 1) % v_roster_count;
+      IF EXISTS (SELECT 1 FROM public.members WHERE dorm_id = v_dorm.id AND auth_user_id = auth.uid()) THEN
+        RAISE EXCEPTION '此设备已登录本宿舍，请先退出再创建新成员';
+      END IF;
+      INSERT INTO public.members(dorm_id, auth_user_id, name, role, avatar_color)
+        VALUES (v_dorm.id, auth.uid(), v_name, 'MEMBER', '#10B981') RETURNING * INTO v_member;
+      INSERT INTO dorm_private.member_credentials(member_id, pin_hash)
+        VALUES (v_member.id, extensions.crypt(p_pin, extensions.gen_salt('bf', 10)));
+      FOR v_task IN SELECT id FROM public.tasks WHERE dorm_id = v_dorm.id AND status = 'CLEAN' ORDER BY id LOOP
+        PERFORM dorm_private.sync_roster(v_task);
+      END LOOP;
     END IF;
+  END IF;
+  RETURN jsonb_build_object('dorm', dorm_private.dorm_json(v_dorm.id), 'member', dorm_private.member_json(v_member));
+END $$;
 
-    -- 查询是否有未完结的 APPROVED 投票
-    SELECT id INTO v_poll_id FROM polls 
-    WHERE task_id = p_task_id AND status = 'APPROVED' 
-    ORDER BY created_at DESC LIMIT 1;
+CREATE FUNCTION dorm_private.get_dorm_details(p_dorm_id uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM 1 FROM public.dorm_groups WHERE id = p_dorm_id FOR UPDATE;
+  IF NOT dorm_private.is_member(p_dorm_id) THEN RAISE EXCEPTION '宿舍不存在或登录已失效' USING ERRCODE = '42501'; END IF;
+  PERFORM dorm_private.expire_polls(p_dorm_id);
+  RETURN jsonb_build_object('dorm', dorm_private.dorm_json(p_dorm_id),
+    'members', coalesce((SELECT jsonb_agg(dorm_private.member_json(m) ORDER BY m.created_at, m.id)
+      FROM public.members m WHERE m.dorm_id = p_dorm_id), '[]'::jsonb),
+    'tasks', coalesce((SELECT jsonb_agg(dorm_private.task_json(t.id) ORDER BY t.created_at, t.id)
+      FROM public.tasks t WHERE t.dorm_id = p_dorm_id), '[]'::jsonb),
+    'logs', coalesce((SELECT jsonb_agg(jsonb_build_object('id', l.id, 'taskId', l.task_id, 'taskTitle', t.title,
+      'memberId', l.member_id, 'memberName', m.name, 'cleanedAt', l.cleaned_at, 'note', l.note) ORDER BY l.cleaned_at DESC, l.id)
+      FROM public.cleaning_logs l JOIN public.tasks t ON t.id = l.task_id JOIN public.members m ON m.id = l.member_id
+      WHERE t.dorm_id = p_dorm_id), '[]'::jsonb));
+END $$;
 
-    -- 记录打扫日志
-    INSERT INTO cleaning_logs (task_id, member_id, poll_id, note)
-    VALUES (p_task_id, p_member_id, v_poll_id, p_note);
+CREATE FUNCTION dorm_private.create_cleaning_task(p_dorm_id uuid, p_actor_id uuid, p_title text, p_description text, p_member_ids uuid[])
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_task uuid;
+BEGIN
+  PERFORM 1 FROM public.dorm_groups WHERE id = p_dorm_id FOR UPDATE;
+  PERFORM dorm_private.require_actor(p_dorm_id, p_actor_id, true);
+  IF p_title IS NULL OR length(btrim(p_title)) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION '任务名称须为 1 至 100 字'; END IF;
+  IF cardinality(p_member_ids) IS NULL OR cardinality(p_member_ids) = 0
+    OR cardinality(p_member_ids) <> (SELECT count(DISTINCT requested.member_id) FROM unnest(p_member_ids) AS requested(member_id))
+    OR EXISTS (SELECT 1 FROM unnest(p_member_ids) AS requested(member_id) WHERE NOT EXISTS
+      (SELECT 1 FROM public.members m WHERE m.id = requested.member_id AND m.dorm_id = p_dorm_id)) THEN
+    RAISE EXCEPTION '排班成员无效或重复';
+  END IF;
+  INSERT INTO public.tasks(dorm_id, title, description, member_cutoff)
+    VALUES(p_dorm_id, btrim(p_title), coalesce(p_description, ''),
+      (SELECT coalesce(max(join_order), 0) FROM public.members WHERE dorm_id = p_dorm_id)) RETURNING id INTO v_task;
+  INSERT INTO public.task_rosters(task_id, member_id, order_index)
+    SELECT v_task, id, (position - 1)::integer FROM unnest(p_member_ids) WITH ORDINALITY AS ids(id, position);
+  RETURN dorm_private.task_json(v_task);
+END $$;
+CREATE FUNCTION dorm_private.update_task_roster(p_task_id uuid, p_actor_id uuid, p_member_ids uuid[])
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_task public.tasks; v_current_member uuid; v_dorm uuid;
+BEGIN
+  SELECT dorm_id INTO v_dorm FROM public.tasks WHERE id = p_task_id;
+  PERFORM 1 FROM public.dorm_groups WHERE id = v_dorm FOR UPDATE;
+  PERFORM dorm_private.require_actor(v_dorm, p_actor_id, true);
+  SELECT * INTO v_task FROM public.tasks WHERE id = p_task_id FOR UPDATE;
+  IF v_task.status <> 'CLEAN' THEN RAISE EXCEPTION '投票或打扫进行中，暂不能调整排班'; END IF;
+  IF cardinality(p_member_ids) IS NULL OR cardinality(p_member_ids) = 0
+    OR cardinality(p_member_ids) <> (SELECT count(DISTINCT requested.member_id) FROM unnest(p_member_ids) AS requested(member_id))
+    OR EXISTS (SELECT 1 FROM unnest(p_member_ids) AS requested(member_id) WHERE NOT EXISTS
+      (SELECT 1 FROM public.members m WHERE m.id = requested.member_id AND m.dorm_id = v_dorm)) THEN
+    RAISE EXCEPTION '排班成员无效或重复';
+  END IF;
+  IF cardinality(p_member_ids) <> (SELECT count(*) FROM public.task_rosters WHERE task_id = p_task_id)
+    OR EXISTS (SELECT 1 FROM unnest(p_member_ids) AS requested(member_id) WHERE NOT EXISTS
+      (SELECT 1 FROM public.task_rosters r WHERE r.task_id = p_task_id AND r.member_id = requested.member_id)) THEN
+    RAISE EXCEPTION '目前仅支持调整原排班队列的顺序，不能增删成员';
+  END IF;
+  SELECT member_id INTO v_current_member FROM public.task_rosters WHERE task_id = p_task_id AND order_index = v_task.current_roster_index;
+  IF NOT v_current_member = ANY(p_member_ids) THEN RAISE EXCEPTION '请保留本轮当班成员'; END IF;
+  DELETE FROM public.task_rosters WHERE task_id = p_task_id;
+  INSERT INTO public.task_rosters(task_id, member_id, order_index)
+    SELECT p_task_id, id, (position - 1)::integer FROM unnest(p_member_ids) WITH ORDINALITY AS ids(id, position);
+  UPDATE public.tasks SET current_roster_index = array_position(p_member_ids, v_current_member) - 1, updated_at = now() WHERE id = p_task_id;
+  RETURN dorm_private.task_json(p_task_id);
+END $$;
 
-    -- 更新任务状态为 CLEAN，并将轮换队列索引指针推进到下一位
-    UPDATE tasks
-    SET status = 'CLEAN',
-        current_roster_index = v_next_index,
-        last_cleaned_at = NOW(),
-        last_cleaned_by = p_member_id
-    WHERE id = p_task_id;
+CREATE FUNCTION dorm_private.create_cleaning_poll(p_dorm_id uuid, p_task_id uuid, p_actor_id uuid, p_reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_task public.tasks; v_actor public.members; v_target uuid; v_eligible uuid[]; v_threshold integer; v_poll uuid;
+BEGIN
+  PERFORM 1 FROM public.dorm_groups WHERE id = p_dorm_id FOR UPDATE;
+  v_actor := dorm_private.require_actor(p_dorm_id, p_actor_id);
+  PERFORM dorm_private.expire_polls(p_dorm_id);
+  SELECT * INTO v_task FROM public.tasks WHERE id = p_task_id AND dorm_id = p_dorm_id FOR UPDATE;
+  IF NOT FOUND OR v_task.status <> 'CLEAN' THEN RAISE EXCEPTION '任务不存在或已有投票/待打扫任务'; END IF;
+  SELECT member_id INTO v_target FROM public.task_rosters WHERE task_id = p_task_id AND order_index = v_task.current_roster_index;
+  IF v_target IS NULL THEN RAISE EXCEPTION '排班尚未初始化'; END IF;
+  SELECT array_agg(id ORDER BY id) INTO v_eligible FROM public.members WHERE dorm_id = p_dorm_id;
+  v_threshold := ceil(cardinality(v_eligible) / 2.0)::integer;
+  INSERT INTO public.polls(dorm_id, task_id, initiator_id, target_member_id, reason, threshold, eligible_member_ids)
+    VALUES(p_dorm_id, p_task_id, p_actor_id, v_target, coalesce(p_reason, ''), v_threshold, v_eligible) RETURNING id INTO v_poll;
+  INSERT INTO public.poll_votes(poll_id, member_id, decision) VALUES(v_poll, p_actor_id, 'AGREE');
+  IF v_threshold <= 1 OR v_actor.role = 'LEADER' THEN
+    UPDATE public.polls SET status = 'APPROVED', resolved_at = now(), updated_at = now() WHERE id = v_poll;
+    UPDATE public.tasks SET status = 'PENDING_CLEAN', updated_at = now() WHERE id = p_task_id;
+  ELSE
+    UPDATE public.tasks SET status = 'VOTING', updated_at = now() WHERE id = p_task_id;
+  END IF;
+  RETURN dorm_private.poll_json(v_poll);
+END $$;
+CREATE FUNCTION dorm_private.cast_cleaning_vote(p_poll_id uuid, p_actor_id uuid, p_decision text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_poll public.polls; v_actor public.members; v_dorm uuid; v_agree integer; v_disagree integer; v_status text;
+BEGIN
+  SELECT dorm_id INTO v_dorm FROM public.polls WHERE id = p_poll_id;
+  PERFORM 1 FROM public.dorm_groups WHERE id = v_dorm FOR UPDATE;
+  v_actor := dorm_private.require_actor(v_dorm, p_actor_id);
+  PERFORM dorm_private.expire_polls(v_dorm);
+  SELECT * INTO v_poll FROM public.polls WHERE id = p_poll_id FOR UPDATE;
+  IF v_poll.status <> 'ACTIVE' THEN RAISE EXCEPTION '投票已结束或已超时，请刷新'; END IF;
+  IF NOT p_actor_id = ANY(v_poll.eligible_member_ids) THEN RAISE EXCEPTION '本次投票发起后加入的成员无法参与，请等待下一次投票'; END IF;
+  IF p_decision IS NULL OR p_decision NOT IN ('AGREE', 'DISAGREE') THEN RAISE EXCEPTION '无效选票'; END IF;
+  INSERT INTO public.poll_votes(poll_id, member_id, decision) VALUES(p_poll_id, p_actor_id, p_decision)
+    ON CONFLICT(poll_id, member_id) DO UPDATE SET decision = excluded.decision;
+  SELECT count(*) FILTER (WHERE decision = 'AGREE'), count(*) FILTER (WHERE decision = 'DISAGREE')
+    INTO v_agree, v_disagree FROM public.poll_votes WHERE poll_id = p_poll_id;
+  v_status := CASE WHEN v_agree >= v_poll.threshold OR (v_actor.role = 'LEADER' AND p_decision = 'AGREE') THEN 'APPROVED'
+    WHEN v_disagree > cardinality(v_poll.eligible_member_ids) - v_poll.threshold THEN 'REJECTED' ELSE 'ACTIVE' END;
+  UPDATE public.polls SET status = v_status, updated_at = now(), resolved_at = CASE WHEN v_status <> 'ACTIVE' THEN now() ELSE NULL END WHERE id = p_poll_id;
+  UPDATE public.tasks SET status = CASE v_status WHEN 'APPROVED' THEN 'PENDING_CLEAN' WHEN 'REJECTED' THEN 'CLEAN' ELSE 'VOTING' END,
+    updated_at = now() WHERE id = v_poll.task_id;
+  IF v_status = 'REJECTED' THEN PERFORM dorm_private.sync_roster(v_poll.task_id); END IF;
+  RETURN jsonb_build_object('poll', dorm_private.poll_json(p_poll_id), 'task', dorm_private.task_json(v_poll.task_id));
+END $$;
+CREATE FUNCTION dorm_private.resolve_cleaning_poll(p_poll_id uuid, p_actor_id uuid, p_approve boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_poll public.polls; v_dorm uuid;
+BEGIN
+  SELECT dorm_id INTO v_dorm FROM public.polls WHERE id = p_poll_id;
+  PERFORM 1 FROM public.dorm_groups WHERE id = v_dorm FOR UPDATE;
+  PERFORM dorm_private.require_actor(v_dorm, p_actor_id, true);
+  PERFORM dorm_private.expire_polls(v_dorm);
+  SELECT * INTO v_poll FROM public.polls WHERE id = p_poll_id FOR UPDATE;
+  IF v_poll.status <> 'ACTIVE' THEN RAISE EXCEPTION '投票已结束或已超时，请刷新'; END IF;
+  IF p_approve IS NULL THEN RAISE EXCEPTION '请选择裁决结果'; END IF;
+  UPDATE public.polls SET status = CASE WHEN p_approve THEN 'APPROVED' ELSE 'REJECTED' END, resolved_at = now(), updated_at = now() WHERE id = p_poll_id;
+  UPDATE public.tasks SET status = CASE WHEN p_approve THEN 'PENDING_CLEAN' ELSE 'CLEAN' END, updated_at = now() WHERE id = v_poll.task_id;
+  IF NOT p_approve THEN PERFORM dorm_private.sync_roster(v_poll.task_id); END IF;
+  RETURN jsonb_build_object('poll', dorm_private.poll_json(p_poll_id), 'task', dorm_private.task_json(v_poll.task_id));
+END $$;
+CREATE FUNCTION dorm_private.complete_cleaning(p_task_id uuid, p_actor_id uuid, p_note text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_task public.tasks; v_actor public.members; v_dorm uuid; v_poll public.polls; v_count integer;
+BEGIN
+  SELECT dorm_id INTO v_dorm FROM public.tasks WHERE id = p_task_id;
+  PERFORM 1 FROM public.dorm_groups WHERE id = v_dorm FOR UPDATE;
+  v_actor := dorm_private.require_actor(v_dorm, p_actor_id);
+  SELECT * INTO v_task FROM public.tasks WHERE id = p_task_id FOR UPDATE;
+  IF v_task.status <> 'PENDING_CLEAN' THEN RAISE EXCEPTION '任务尚未进入待打扫状态，或已确认完成'; END IF;
+  SELECT p.* INTO v_poll FROM public.polls p WHERE p.task_id = p_task_id AND p.status = 'APPROVED'
+    AND NOT EXISTS (SELECT 1 FROM public.cleaning_logs l WHERE l.poll_id = p.id)
+    ORDER BY p.created_at DESC, p.id DESC LIMIT 1 FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION '找不到本轮清洁任务'; END IF;
+  IF v_actor.id <> v_poll.target_member_id AND v_actor.role <> 'LEADER' THEN RAISE EXCEPTION '只有本轮当班成员或舍长能确认完成' USING ERRCODE = '42501'; END IF;
+  -- Unique poll_id plus task lock make repeated/concurrent completion harmless to the queue.
+  INSERT INTO public.cleaning_logs(task_id, member_id, poll_id, note)
+    VALUES(p_task_id, v_poll.target_member_id, v_poll.id, CASE WHEN v_actor.id <> v_poll.target_member_id
+      THEN left(coalesce(p_note, ''), 900) || '（由舍长 ' || v_actor.name || ' 代确认）' ELSE coalesce(p_note, '') END);
+  UPDATE public.tasks SET status = 'CLEAN', last_cleaned_at = now(), last_cleaned_by = v_poll.target_member_id, updated_at = now() WHERE id = p_task_id;
+  PERFORM dorm_private.sync_roster(p_task_id);
+  SELECT count(*) INTO v_count FROM public.task_rosters WHERE task_id = p_task_id;
+  UPDATE public.tasks SET current_roster_index = (v_task.current_roster_index + 1) % v_count WHERE id = p_task_id;
+  RETURN dorm_private.task_json(p_task_id);
+END $$;
 
-    RETURN jsonb_build_object('success', true, 'next_index', v_next_index);
-END;
-$$ LANGUAGE plpgsql;
+-- No direct client writes. RLS also protects Realtime subscriptions and direct reads.
+ALTER TABLE public.dorm_groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.task_rosters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.polls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.poll_votes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cleaning_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE dorm_private.member_credentials ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.dorm_groups, public.members, public.tasks, public.task_rosters,
+  public.polls, public.poll_votes, public.cleaning_logs FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE dorm_private.member_credentials FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SEQUENCE public.members_join_order_seq FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.dorm_groups, public.members, public.tasks, public.task_rosters,
+  public.polls, public.poll_votes, public.cleaning_logs TO authenticated;
+CREATE POLICY dorm_read ON public.dorm_groups FOR SELECT TO authenticated USING (dorm_private.is_member(id));
+CREATE POLICY members_read ON public.members FOR SELECT TO authenticated USING (dorm_private.is_member(dorm_id));
+CREATE POLICY tasks_read ON public.tasks FOR SELECT TO authenticated USING (dorm_private.is_member(dorm_id));
+CREATE POLICY rosters_read ON public.task_rosters FOR SELECT TO authenticated USING (dorm_private.can_read_task(task_id));
+CREATE POLICY polls_read ON public.polls FOR SELECT TO authenticated USING (dorm_private.is_member(dorm_id));
+CREATE POLICY votes_read ON public.poll_votes FOR SELECT TO authenticated USING (dorm_private.can_read_poll(poll_id));
+CREATE POLICY logs_read ON public.cleaning_logs FOR SELECT TO authenticated USING (dorm_private.can_read_task(task_id));
 
+-- Public RPC wrappers are SECURITY INVOKER; their implementations live in a non-exposed schema.
+CREATE FUNCTION public.join_or_create_dorm(p_dorm_name text, p_dorm_code text, p_member_name text, p_pin text, p_is_creating boolean)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.join_or_create_dorm(p_dorm_name, p_dorm_code, p_member_name, p_pin, p_is_creating); $$;
+CREATE FUNCTION public.get_dorm_details(p_dorm_id uuid) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.get_dorm_details(p_dorm_id); $$;
+CREATE FUNCTION public.create_cleaning_task(p_dorm_id uuid, p_actor_id uuid, p_title text, p_description text, p_member_ids uuid[]) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.create_cleaning_task(p_dorm_id, p_actor_id, p_title, p_description, p_member_ids); $$;
+CREATE FUNCTION public.update_task_roster(p_task_id uuid, p_actor_id uuid, p_member_ids uuid[]) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.update_task_roster(p_task_id, p_actor_id, p_member_ids); $$;
+CREATE FUNCTION public.create_cleaning_poll(p_dorm_id uuid, p_task_id uuid, p_actor_id uuid, p_reason text) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.create_cleaning_poll(p_dorm_id, p_task_id, p_actor_id, p_reason); $$;
+CREATE FUNCTION public.cast_cleaning_vote(p_poll_id uuid, p_actor_id uuid, p_decision text) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.cast_cleaning_vote(p_poll_id, p_actor_id, p_decision); $$;
+CREATE FUNCTION public.resolve_cleaning_poll(p_poll_id uuid, p_actor_id uuid, p_approve boolean) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.resolve_cleaning_poll(p_poll_id, p_actor_id, p_approve); $$;
+CREATE FUNCTION public.complete_cleaning(p_task_id uuid, p_actor_id uuid, p_note text) RETURNS jsonb
+LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$ SELECT dorm_private.complete_cleaning(p_task_id, p_actor_id, p_note); $$;
 
--- ==============================================================================
--- 启用 Supabase Realtime 实时同步发布订阅
--- ==============================================================================
-ALTER PUBLICATION supabase_realtime ADD TABLE dorm_groups;
-ALTER PUBLICATION supabase_realtime ADD TABLE members;
-ALTER PUBLICATION supabase_realtime ADD TABLE tasks;
-ALTER PUBLICATION supabase_realtime ADD TABLE task_rosters;
-ALTER PUBLICATION supabase_realtime ADD TABLE polls;
-ALTER PUBLICATION supabase_realtime ADD TABLE poll_votes;
-ALTER PUBLICATION supabase_realtime ADD TABLE cleaning_logs;
+-- Supabase/PostgreSQL may grant EXECUTE by default. Revoke every new helper and whitelist only entry points.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA dorm_private FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION dorm_private.is_member(uuid), dorm_private.can_read_task(uuid), dorm_private.can_read_poll(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION dorm_private.join_or_create_dorm(text,text,text,text,boolean), dorm_private.get_dorm_details(uuid),
+  dorm_private.create_cleaning_task(uuid,uuid,text,text,uuid[]), dorm_private.update_task_roster(uuid,uuid,uuid[]),
+  dorm_private.create_cleaning_poll(uuid,uuid,uuid,text), dorm_private.cast_cleaning_vote(uuid,uuid,text),
+  dorm_private.resolve_cleaning_poll(uuid,uuid,boolean), dorm_private.complete_cleaning(uuid,uuid,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.join_or_create_dorm(text,text,text,text,boolean), public.get_dorm_details(uuid),
+  public.create_cleaning_task(uuid,uuid,text,text,uuid[]), public.update_task_roster(uuid,uuid,uuid[]),
+  public.create_cleaning_poll(uuid,uuid,uuid,text), public.cast_cleaning_vote(uuid,uuid,text),
+  public.resolve_cleaning_poll(uuid,uuid,boolean), public.complete_cleaning(uuid,uuid,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.join_or_create_dorm(text,text,text,text,boolean), public.get_dorm_details(uuid),
+  public.create_cleaning_task(uuid,uuid,text,text,uuid[]), public.update_task_roster(uuid,uuid,uuid[]),
+  public.create_cleaning_poll(uuid,uuid,uuid,text), public.cast_cleaning_vote(uuid,uuid,text),
+  public.resolve_cleaning_poll(uuid,uuid,boolean), public.complete_cleaning(uuid,uuid,text) TO authenticated;
+
+ALTER PUBLICATION supabase_realtime ADD TABLE public.dorm_groups, public.members, public.tasks, public.polls;
+COMMIT;

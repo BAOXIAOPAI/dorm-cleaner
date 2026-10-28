@@ -11,9 +11,11 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  Alert,
+  Share,
+  Platform,
 } from 'react-native';
 import { useDorm } from '../context/DormContext';
+import { useFeedback } from '../components/FeedbackProvider';
 import { HeaderBar } from '../components/HeaderBar';
 import {
   Users,
@@ -34,47 +36,50 @@ export const ManageScreen: React.FC = () => {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDesc, setTaskDesc] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const { notify } = useFeedback();
 
   const isLeader = currentMember?.role === 'LEADER';
 
-  // 移动排班队列顺序
   const handleMoveRoster = async (taskId: string, index: number, direction: 'UP' | 'DOWN') => {
-    const task = tasks.find((t) => t.id === taskId);
-    if (!task) return;
-
+    if (saving) return;
+    const task = tasks.find((item) => item.id === taskId);
+    if (!task || task.status !== 'CLEAN') return;
     const list = [...task.rosters];
     const targetIndex = direction === 'UP' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= list.length) return;
-
-    // 交换位置
-    const temp = list[index];
-    list[index] = list[targetIndex];
-    list[targetIndex] = temp;
-
-    const memberIdsInOrder = list.map((item) => item.memberId);
-    await updateRoster(taskId, memberIdsInOrder);
+    [list[index], list[targetIndex]] = [list[targetIndex], list[index]];
+    setSaving(true);
+    try { await updateRoster(taskId, list.map((item) => item.memberId)); }
+    catch (err) { notify('调整失败', err instanceof Error ? err.message : '请重试'); }
+    finally { setSaving(false); }
   };
 
-  // 创建新任务
   const handleCreateTask = async () => {
-    if (!taskTitle.trim()) {
-      Alert.alert('提示', '请输入清洁项目名称（如：倒客厅垃圾）');
-      return;
-    }
-
-    const defaultMemberIds = members.map((m) => m.id);
-    await createTask(taskTitle.trim(), taskDesc.trim(), defaultMemberIds);
-
-    setTaskTitle('');
-    setTaskDesc('');
-    setShowAddTaskModal(false);
-    Alert.alert('创建成功', '清洁项目已添加并初始化排班！');
+    if (saving) return;
+    if (!taskTitle.trim()) { notify('提示', '请输入清洁项目名称'); return; }
+    setSaving(true);
+    try {
+      await createTask(taskTitle.trim(), taskDesc.trim(), members.map((member) => member.id));
+      setTaskTitle(''); setTaskDesc(''); setShowAddTaskModal(false);
+    } catch (err) { notify('创建失败', err instanceof Error ? err.message : '请重试'); }
+    finally { setSaving(false); }
   };
 
-  const handleCopyCode = () => {
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-    Alert.alert('邀请码', `宿舍邀请码已记录：${currentDorm?.code}\n让室友输入此码即可免手机号加入。`);
+  const handleCopyCode = async () => {
+    const code = currentDorm?.code || '';
+    try {
+      if (Platform.OS === 'web') {
+        const clipboard = (globalThis as typeof globalThis & {
+          navigator?: { clipboard?: { writeText: (text: string) => Promise<void> } };
+        }).navigator?.clipboard;
+        if (clipboard) {
+          await clipboard.writeText(code);
+          setCopiedCode(true);
+          setTimeout(() => setCopiedCode(false), 2000);
+        } else notify('宿舍邀请码', `${code}，请记下此码并分享给室友。`);
+      } else await Share.share({ message: `加入「${currentDorm?.name}」，宿舍邀请码：${code}` });
+    } catch { notify('宿舍邀请码', `${code}，请记下此码并分享给室友。`); }
   };
 
   return (
@@ -87,12 +92,12 @@ export const ManageScreen: React.FC = () => {
           <View style={styles.inviteLeft}>
             <Text style={styles.inviteTitle}>寝室入驻邀请码</Text>
             <Text style={styles.inviteCode}>{currentDorm?.code}</Text>
-            <Text style={styles.inviteHint}>室友安装 App 后输入此码即可免手机号加入</Text>
+            <Text style={styles.inviteHint}>室友使用邀请码、昵称和 PIN 加入</Text>
           </View>
-          <TouchableOpacity style={styles.copyBtn} onPress={handleCopyCode} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.copyBtn} accessibilityRole="button" accessibilityLabel="分享邀请码" onPress={handleCopyCode} activeOpacity={0.7}>
             {copiedCode ? <Check size={18} color="#16A34A" /> : <Copy size={18} color="#2563EB" />}
             <Text style={[styles.copyBtnText, copiedCode && { color: '#16A34A' }]}>
-              {copiedCode ? '已复制' : '复制码'}
+              {copiedCode ? '已复制' : '分享码'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -137,6 +142,7 @@ export const ManageScreen: React.FC = () => {
           {isLeader && (
             <TouchableOpacity
               style={styles.addTaskBtn}
+              accessibilityRole="button"
               onPress={() => setShowAddTaskModal(true)}
               activeOpacity={0.7}
             >
@@ -148,6 +154,7 @@ export const ManageScreen: React.FC = () => {
 
         {tasks.map((task) => (
           <View key={task.id} style={styles.taskRosterBox}>
+            {task.status !== 'CLEAN' && <Text style={{ color: '#B45309', fontSize: 12, marginBottom: 8 }}>本轮正在进行，完成或关闭投票后可调整排班。</Text>}
             <View style={styles.taskRosterHeader}>
               <Text style={styles.taskRosterTitle}>{task.title}</Text>
               <Text style={styles.taskRosterSub}>
@@ -180,11 +187,14 @@ export const ManageScreen: React.FC = () => {
                       </View>
                     )}
 
-                    {isLeader && (
+                    {isLeader && task.status === 'CLEAN' && (
                       <View style={styles.orderControls}>
                         {idx > 0 && (
                           <TouchableOpacity
                             style={styles.orderBtn}
+                            disabled={saving}
+                            accessibilityRole="button"
+                            accessibilityLabel={`调整${roster.memberName}的排班顺序`}
                             onPress={() => handleMoveRoster(task.id, idx, 'UP')}
                           >
                             <ArrowUp size={14} color="#64748B" />
@@ -193,6 +203,9 @@ export const ManageScreen: React.FC = () => {
                         {idx < task.rosters.length - 1 && (
                           <TouchableOpacity
                             style={styles.orderBtn}
+                            disabled={saving}
+                            accessibilityRole="button"
+                            accessibilityLabel={`调整${roster.memberName}的排班顺序`}
                             onPress={() => handleMoveRoster(task.id, idx, 'DOWN')}
                           >
                             <ArrowDown size={14} color="#64748B" />
@@ -209,7 +222,7 @@ export const ManageScreen: React.FC = () => {
       </ScrollView>
 
       {/* 新建任务弹窗 */}
-      <Modal visible={showAddTaskModal} transparent animationType="slide">
+      <Modal visible={showAddTaskModal} transparent animationType="slide" onRequestClose={() => !saving && setShowAddTaskModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -223,6 +236,7 @@ export const ManageScreen: React.FC = () => {
             <TextInput
               style={styles.input}
               placeholder="请输入项目名称"
+              maxLength={100}
               placeholderTextColor="#94A3B8"
               value={taskTitle}
               onChangeText={setTaskTitle}
@@ -232,6 +246,7 @@ export const ManageScreen: React.FC = () => {
             <TextInput
               style={[styles.input, { height: 70 }]}
               placeholder="如：倒空垃圾桶，套好新垃圾袋"
+              maxLength={500}
               placeholderTextColor="#94A3B8"
               value={taskDesc}
               onChangeText={setTaskDesc}
@@ -240,6 +255,8 @@ export const ManageScreen: React.FC = () => {
 
             <TouchableOpacity
               style={styles.submitModalBtn}
+              accessibilityRole="button"
+              disabled={saving}
               onPress={handleCreateTask}
               activeOpacity={0.8}
             >

@@ -1,80 +1,68 @@
-# 宿舍清洁卫士 (DormCleaner) 📱
+# 宿舍清洁卫士
 
-> 基于 React Native (Expo) + Supabase 的轻量级宿舍清洁管理安卓应用。
-> 解决宿舍卫生“按需轮替、事件驱动投票、自动提醒与履约存证”痛点。
+React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务按人员顺序轮换，室友发起投票，赞成达到半数（`ceil(N / 2)`）或舍长同意后进入待打扫，完成后记录历史并轮到下一人。
 
----
+当前交付目标是让用户先体验完整流程，再按实际反馈迭代。Web 和 Android 使用同一套业务代码。
 
-## 🌟 核心特性
+## 快速体验
 
-- 🚪 **免手机号极简入舍**：舍长一键建寝生成 6 位邀请码，室友凭昵称与简易 PIN 码即开即用，零隐私泄露风险。
-- 🔄 **按需排班循环队列 (Round-Robin)**：排班仅代表执行顺位，不绑定机械固定的日期，按需激活。
-- 🗳️ **事件驱动投票裁决机**：
-  - 任意室友点击卡片“我感觉脏脏的”即可发起评议；
-  - 赞成票过半数（$\ge \lceil N/2 \rceil$）或舍长一票通过，立即定责；
-  - 舍长享有最终裁决权与一票驳回权。
-- 🚨 **精准强提醒通知引擎**：
-  - 命中当班责任人即刻触发 Android 最高优先级悬浮横幅通知 + 特征震动；
-  - 支持宿舍群机器人 Webhook 联动（微信群/钉钉群 @催办）。
-- 📑 **双引擎无感切换 (Mock / Cloud)**：
-  - **离线演示模式**：开箱即用，单机随意切换室友身份模拟全套投票流转；
-  - **云端实时模式**：配置 Supabase Key 即可秒变多端实时同步应用。
+使用 Node.js 24.18 和 pnpm 11.5.1：
 
----
+```bash
+pnpm install --frozen-lockfile
+pnpm web --host lan --port 8081
+```
 
-## 📁 目录与项目工程规范
+浏览器打开终端给出的地址。同一 Wi-Fi 下的手机也可以访问电脑的局域网地址，例如 `http://192.168.1.10:8081`。手机无法访问时，检查电脑防火墙、访客 Wi-Fi 隔离和终端显示的地址。
+
+未填写 Supabase 配置时，使用本机演示数据。首次进入后，点击 **“体验602演示寝室”** 即可开始。预置宿舍为 **602 神仙居**，邀请码 **60201**，预设昵称为 **老王 (舍长)、小李、阿强、大明**，PIN 均为 **1234**。在预置宿舍中可点击顶部身份切换室友，模拟多人投票。自己创建的宿舍按昵称和 PIN 登录。
+
+建议先这样体验：切换到阿强发起厕所清洁投票，再切换到大明投赞成票，最后切换到小李完成打扫，查看历史与下一位负责人。刷新网页或重启应用后，数据应保留。
+
+## 已有能力与边界
+
+- 宿舍创建、凭邀请码加入、任务创建、排班排序、投票、舍长裁决、完成打扫、清洁历史。
+- 本机演示数据持久化到当前浏览器或手机的本地存储；不同设备、不同浏览器和不同网页来源的数据相互独立。清除站点数据或卸载应用会删除本机数据。
+- 云端实现使用 Supabase 匿名身份、服务端 PIN 校验、宿舍数据隔离和事务 RPC；需要按 [数据库说明](docs/DATABASE.md) 部署新数据库并开启匿名登录，不能只填 Key。
+- Android 通知在应用收到状态更新后发送本地提醒，需获得系统通知权限；Web 主要体验应用内提示。当前没有服务端远程推送，关闭应用后不能保证收到通知。
+- 群机器人联动、拍照存证和可靠后台推送尚未交付，不作为本轮验收能力。
+
+## 开发检查与打包
+
+```bash
+pnpm lint
+pnpm test
+pnpm export:web
+pnpm export:android
+```
+
+导出目录分别为 `dist/web` 和 `dist/android`。Android 导出只验证 JS/资源打包，**不是可安装 APK**。仓库包含 GitHub Actions 检查和 EAS `preview` APK 配置；生成安装包还需要 Expo 账号和构建环境。见 [运行与 APK 指南](docs/DEPLOY_GUIDE.md)。
+
+GitHub Actions 另建一次性 PostgreSQL 17 测试库，执行云端权限与事务回归，不连接真实 Supabase。已有本地 PostgreSQL 时，可在独立的临时空库运行同一脚本：
+
+```bash
+psql 'postgresql://postgres:postgres@127.0.0.1:5432/dorm_cleaner_ci' -v ON_ERROR_STOP=1 -f tests/cloud.integration.sql
+```
+
+该脚本会创建模拟的 Supabase 角色、认证表和测试数据，仅适用于可丢弃的测试数据库；不要对生产库或真实 Supabase 项目执行。
+
+## 项目结构
 
 ```text
-宿舍清洁管理/
-├── docs/                       # 核心文档资产
-│   ├── PRD.md                  # 产品需求文档（角色、状态机、交互定义）
-│   ├── ARCHITECTURE.md         # 架构设计文档（技术选型、数据流向）
-│   ├── DATABASE.sql            # Supabase / PostgreSQL 建表与触发器 SQL
-│   ├── DATABASE.md             # 数据库模型与部署操作说明
-│   └── DEPLOY_GUIDE.md         # 运行与 APK 打包指南（含安卓保活建议）
-├── src/
-│   ├── api/                    # 数据访问层（双引擎 Mock + Supabase）
-│   │   ├── types.ts            # 全局 TypeScript 类型定义
-│   │   ├── dataProvider.ts     # 数据抽象接口
-│   │   ├── mockDataProvider.ts # 离线演示数据提供者
-│   │   ├── supabaseClient.ts   # Supabase 初始化客户端
-│   │   └── supabaseDataProvider.ts # 生产云端提供者
-│   ├── components/             # 复用组件
-│   │   ├── HeaderBar.tsx       # 顶部寝室码、身份与切换栏
-│   │   ├── TaskCard.tsx        # 任务卡片（扫厕所/刷水池）
-│   │   └── PollModal.tsx       # 投票进展与舍长特权表决弹窗
-│   ├── context/
-│   │   └── DormContext.tsx     # 全局状态管理与通知监听调度
-│   ├── screens/                # 功能页面
-│   │   ├── HomeScreen.tsx      # 任务看板与紧急警报横幅
-│   │   ├── ManageScreen.tsx    # 排班队列编排与成员列表
-│   │   ├── LogsScreen.tsx      # 清洁履约存证与历史打卡
-│   │   └── JoinDormScreen.tsx  # 免手机号邀请码入舍
-│   ├── utils/
-│   │   ├── notification.ts     # Android 高优先级系统通知与 Webhook
-│   │   └── storage.ts          # AsyncStorage 会话存储
-│   └── config.ts               # 运行环境配置 (Supabase URL & Key)
-├── App.tsx                     # 根入口与底部标签导航
-├── app.json                    # Expo 应用配置（图标、包名、权限）
-├── package.json
-└── tsconfig.json
+App.tsx                  应用入口与底部导航
+src/screens/             加入宿舍、看板、排班、历史
+src/components/          任务卡片、投票弹窗、顶部信息
+src/context/             会话与实时刷新
+src/api/                 本机数据源与 Supabase 数据源
+src/utils/               本地存储与通知
+docs/DATABASE.sql        新版云端数据库定义
+tests/                   业务流程回归测试
+.github/workflows/       自动检查
+eas.json                 APK / AAB 构建配置
 ```
 
----
+`docs/PRD.md` 和 `docs/ARCHITECTURE.md` 保留了最初规划，部分内容属于后续目标；当前能力以本说明和实际验证结果为准。
 
-## 🚀 极速上手
+## 体验反馈
 
-### 1. 安装依赖
-```bash
-pnpm install
-```
-
-### 2. 启动开发服务器并在手机端预览
-```bash
-pnpm start
-```
-使用安卓手机下载 **Expo Go**，扫描终端中生成的二维码即可在真机上秒级运行并体验全流程！
-
-### 3. 查看详细指南
-- 欲了解业务规则与设计细节，请阅读 [PRD.md](<docs/PRD.md>)。
-- 欲部署到云端或打包 APK，请阅读 [DEPLOY_GUIDE.md](<docs/DEPLOY_GUIDE.md>)。
+反馈时说明手机型号或浏览器、操作步骤、预期结果和实际结果。优先确认：投票是否实时变化、完成打扫是否只推进一次、刷新后是否保留数据、非舍长是否会看到管理按钮，以及提示是否容易理解。

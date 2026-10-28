@@ -2,7 +2,7 @@
   "expo": {
     "name": "宿舍清洁卫士",
     "slug": "dorm-cleaner",
-    "version": "1.0.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -21,10 +21,8 @@
         "backgroundColor": "#2563EB"
       },
       "permissions": [
-        "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
-        "POST_NOTIFICATIONS",
-        "WAKE_LOCK"
+        "POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -36,11 +34,6 @@
           "sounds": []
         }
       ]
-    ],
-    "extra": {
-      "eas": {
-        "projectId": ""
-      }
-    }
+    ]
   }
 }

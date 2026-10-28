@@ -3,8 +3,9 @@
 // ==============================================================================
 
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, StatusBar, SafeAreaView } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { View, StyleSheet, TouchableOpacity, Text, StatusBar, ActivityIndicator } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { FeedbackProvider } from './src/components/FeedbackProvider';
 import { DormProvider, useDorm } from './src/context/DormContext';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ManageScreen } from './src/screens/ManageScreen';
@@ -16,22 +17,33 @@ import { CheckSquare, Users, History } from 'lucide-react-native';
 type TabName = 'HOME' | 'MANAGE' | 'LOGS';
 
 const AppContent: React.FC = () => {
-  const { currentDorm, currentMember } = useDorm();
+  const { currentDorm, currentMember, isBootstrapping, error, refreshData } = useDorm();
   const [activeTab, setActiveTab] = useState<TabName>('HOME');
 
   useEffect(() => {
     // 启动时申请系统通知权限
     requestNotificationPermission();
-  }, []);
+  }, [currentMember?.id]);
+
+  useEffect(() => { setActiveTab('HOME'); }, [currentDorm?.id]);
+
+  if (isBootstrapping) return <View style={styles.loading}>
+    <ActivityIndicator size="large" color="#2563EB" />
+    <Text style={styles.loadingText}>正在恢复宿舍记录…</Text>
+  </View>;
 
   // 未登录/未加入宿舍时，展示入舍流程
   if (!currentDorm || !currentMember) {
-    return <JoinDormScreen />;
+    return <SafeAreaView style={styles.safeArea}><JoinDormScreen /></SafeAreaView>;
   }
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+
+      {error && <TouchableOpacity accessibilityRole="button" style={styles.errorBanner} onPress={refreshData}>
+        <Text style={styles.errorText}>{error} · 点击重试</Text>
+      </TouchableOpacity>}
 
       {/* 视图内容切换 */}
       <View style={styles.screenContainer}>
@@ -43,6 +55,7 @@ const AppContent: React.FC = () => {
       {/* 底部导航栏 */}
       <View style={styles.tabBar}>
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('HOME')}
           activeOpacity={0.7}
@@ -58,6 +71,7 @@ const AppContent: React.FC = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('MANAGE')}
           activeOpacity={0.7}
@@ -73,6 +87,7 @@ const AppContent: React.FC = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('LOGS')}
           activeOpacity={0.7}
@@ -94,9 +109,9 @@ const AppContent: React.FC = () => {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <DormProvider>
+      <FeedbackProvider><DormProvider>
         <AppContent />
-      </DormProvider>
+      </DormProvider></FeedbackProvider>
     </SafeAreaProvider>
   );
 }
@@ -104,8 +119,15 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
   },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC' },
+  loadingText: { marginTop: 16, color: '#64748B' },
+  errorBanner: { backgroundColor: '#FEF2F2', padding: 12 },
+  errorText: { color: '#B91C1C', fontSize: 13 },
   screenContainer: {
     flex: 1,
   },

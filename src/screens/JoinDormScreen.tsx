@@ -10,64 +10,68 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useDorm } from '../context/DormContext';
+import { useFeedback } from '../components/FeedbackProvider';
 import { Sparkles, Home, Shield, LogIn } from 'lucide-react-native';
 
 export const JoinDormScreen: React.FC = () => {
-  const { joinOrCreateDorm, isLoading } = useDorm();
+  const { joinOrCreateDorm, isLoading, isMockMode, error, retryStartup } = useDorm();
+  const { notify } = useFeedback();
 
   const [mode, setMode] = useState<'JOIN' | 'CREATE'>('JOIN');
 
   // 加入寝室表单
-  const [joinCode, setJoinCode] = useState('60201');
+  const [joinCode, setJoinCode] = useState('');
   const [memberName, setMemberName] = useState('');
-  const [pinCode, setPinCode] = useState('1234');
+  const [pinCode, setPinCode] = useState('');
 
   // 创建寝室表单
-  const [dormName, setDormName] = useState('602 卫生模范寝');
+  const [dormName, setDormName] = useState('');
   const [leaderName, setLeaderName] = useState('');
-  const [leaderPin, setLeaderPin] = useState('1234');
+  const [leaderPin, setLeaderPin] = useState('');
 
   const handleAction = async () => {
+    if (isLoading) return;
     try {
+      const selectedPin = mode === 'JOIN' ? pinCode.trim() : leaderPin.trim();
+      if (!/^\d{4,6}$/.test(selectedPin)) { notify('请检查 PIN', '请设置或输入 4–6 位数字 PIN'); return; }
       if (mode === 'JOIN') {
         if (!joinCode.trim()) {
-          Alert.alert('提示', '请输入宿舍邀请码');
+          notify('提示', '请输入宿舍邀请码');
           return;
         }
         if (!memberName.trim()) {
-          Alert.alert('提示', '请输入您的昵称（如：小李）');
+          notify('提示', '请输入您的昵称（如：小李）');
           return;
         }
         await joinOrCreateDorm({
           dormCode: joinCode.trim(),
           memberName: memberName.trim(),
-          pinCode: pinCode.trim() || '1234',
+          pinCode: pinCode.trim(),
           isCreating: false,
         });
       } else {
         if (!dormName.trim()) {
-          Alert.alert('提示', '请输入宿舍名称');
+          notify('提示', '请输入宿舍名称');
           return;
         }
         if (!leaderName.trim()) {
-          Alert.alert('提示', '请输入舍长您的昵称');
+          notify('提示', '请输入舍长您的昵称');
           return;
         }
         await joinOrCreateDorm({
           dormName: dormName.trim(),
           dormCode: '', // 自动生成
           memberName: leaderName.trim(),
-          pinCode: leaderPin.trim() || '1234',
+          pinCode: leaderPin.trim(),
           isCreating: true,
         });
       }
     } catch (err: any) {
-      Alert.alert('操作失败', err.message || '未知错误');
+      notify('操作失败', err.message || '未知错误');
     }
   };
 
@@ -76,7 +80,10 @@ export const JoinDormScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.container}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        {error && <TouchableOpacity accessibilityRole="button" onPress={retryStartup} style={styles.errorBox}>
+          <Text style={styles.errorText}>{error} · 点击重试恢复</Text>
+        </TouchableOpacity>}
         {/* 顶部品牌 */}
         <View style={styles.brandBox}>
           <View style={styles.logoCircle}>
@@ -90,7 +97,8 @@ export const JoinDormScreen: React.FC = () => {
         <View style={styles.tabContainer}>
           <TouchableOpacity
             style={[styles.tabBtn, mode === 'JOIN' && styles.tabBtnActive]}
-            onPress={() => setMode('JOIN')}
+            accessibilityRole="button"
+          onPress={() => setMode('JOIN')}
           >
             <LogIn size={16} color={mode === 'JOIN' ? '#2563EB' : '#64748B'} />
             <Text style={[styles.tabText, mode === 'JOIN' && styles.tabTextActive]}>
@@ -100,7 +108,8 @@ export const JoinDormScreen: React.FC = () => {
 
           <TouchableOpacity
             style={[styles.tabBtn, mode === 'CREATE' && styles.tabBtnActive]}
-            onPress={() => setMode('CREATE')}
+            accessibilityRole="button"
+          onPress={() => setMode('CREATE')}
           >
             <Home size={16} color={mode === 'CREATE' ? '#2563EB' : '#64748B'} />
             <Text style={[styles.tabText, mode === 'CREATE' && styles.tabTextActive]}>
@@ -116,8 +125,9 @@ export const JoinDormScreen: React.FC = () => {
               <Text style={styles.fieldLabel}>宿舍邀请码</Text>
               <TextInput
                 style={styles.input}
-                placeholder="例如：60201"
+                placeholder="请输入宿舍邀请码"
                 placeholderTextColor="#94A3B8"
+                maxLength={16}
                 value={joinCode}
                 onChangeText={setJoinCode}
                 autoCapitalize="characters"
@@ -128,18 +138,20 @@ export const JoinDormScreen: React.FC = () => {
                 style={styles.input}
                 placeholder="例如：阿强、小李"
                 placeholderTextColor="#94A3B8"
+                maxLength={50}
                 value={memberName}
                 onChangeText={setMemberName}
               />
 
-              <Text style={styles.fieldLabel}>个人简易PIN密码 (4位数字)</Text>
+              <Text style={styles.fieldLabel}>个人 PIN（4–6 位数字）</Text>
               <TextInput
                 style={styles.input}
-                placeholder="默认: 1234"
+                placeholder="请输入 4–6 位数字"
                 placeholderTextColor="#94A3B8"
                 value={pinCode}
                 onChangeText={setPinCode}
                 secureTextEntry
+                maxLength={6}
                 keyboardType="numeric"
               />
             </>
@@ -150,6 +162,7 @@ export const JoinDormScreen: React.FC = () => {
                 style={styles.input}
                 placeholder="例如：602 神仙居"
                 placeholderTextColor="#94A3B8"
+                maxLength={100}
                 value={dormName}
                 onChangeText={setDormName}
               />
@@ -159,18 +172,20 @@ export const JoinDormScreen: React.FC = () => {
                 style={styles.input}
                 placeholder="例如：老王 (舍长)"
                 placeholderTextColor="#94A3B8"
+                maxLength={50}
                 value={leaderName}
                 onChangeText={setLeaderName}
               />
 
-              <Text style={styles.fieldLabel}>舍长管理PIN密码 (4位数字)</Text>
+              <Text style={styles.fieldLabel}>舍长 PIN（4–6 位数字）</Text>
               <TextInput
                 style={styles.input}
-                placeholder="默认: 1234"
+                placeholder="请输入 4–6 位数字"
                 placeholderTextColor="#94A3B8"
                 value={leaderPin}
                 onChangeText={setLeaderPin}
                 secureTextEntry
+                maxLength={6}
                 keyboardType="numeric"
               />
             </>
@@ -178,6 +193,7 @@ export const JoinDormScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.submitBtn}
+            accessibilityRole="button"
             onPress={handleAction}
             disabled={isLoading}
             activeOpacity={0.8}
@@ -188,11 +204,20 @@ export const JoinDormScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
+        {isMockMode && <View style={styles.demoBox}>
+          <Text style={styles.demoHint}>先体验完整流程：内置 4 位室友，可切换身份投票。数据仅保存在当前设备。</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={isLoading} style={styles.demoBtn} onPress={async () => {
+            try { await joinOrCreateDorm({ dormCode: '60201', memberName: '老王 (舍长)', pinCode: '1234', isCreating: false }); }
+            catch (err) { notify('进入失败', err instanceof Error ? err.message : '请重试'); }
+          }}>
+            <Text style={styles.demoBtnText}>体验 602 演示寝室</Text>
+          </TouchableOpacity>
+        </View>}
         {/* 免手机号安全提示 */}
         <View style={styles.privacyHintBox}>
           <Shield size={16} color="#16A34A" />
           <Text style={styles.privacyHintText}>
-            完全免手机号注册 • 保护学生隐私 • 邀请码即开即用
+            {isMockMode ? '本机版：支持重启恢复，设备之间不共享数据' : '无需手机号 · 请妥善保管邀请码和个人 PIN'}
           </Text>
         </View>
       </ScrollView>
@@ -201,6 +226,12 @@ export const JoinDormScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  errorBox: { backgroundColor: '#FEF2F2', padding: 12, borderRadius: 10, marginBottom: 16 },
+  errorText: { color: '#B91C1C', lineHeight: 20 },
+  demoBox: { marginTop: 18, padding: 16, borderRadius: 14, backgroundColor: '#EFF6FF' },
+  demoHint: { fontSize: 13, color: '#475569', lineHeight: 21 },
+  demoBtn: { marginTop: 12, padding: 12, alignItems: 'center', backgroundColor: '#DBEAFE', borderRadius: 10 },
+  demoBtnText: { color: '#1D4ED8', fontWeight: '700' },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',

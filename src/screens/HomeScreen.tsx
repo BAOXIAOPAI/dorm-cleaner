@@ -2,7 +2,7 @@
 // 宿舍清洁管理系统 (DormCleaner) - 首页仪表盘 (HomeScreen)
 // ==============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,11 @@ import { AlertTriangle, BellRing, Sparkles } from 'lucide-react-native';
 
 export const HomeScreen: React.FC = () => {
   const { tasks, currentMember, refreshData, isLoading } = useDorm();
-  const [selectedTaskForPoll, setSelectedTaskForPoll] = useState<Task | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const selectedTaskForPoll = tasks.find((task) => task.id === selectedTaskId) || null;
+  useEffect(() => {
+    if (selectedTaskId && selectedTaskForPoll?.status !== 'VOTING') setSelectedTaskId(null);
+  }, [selectedTaskId, selectedTaskForPoll?.status]);
 
   // 寻找所有已判定的待打扫任务中，轮到当前用户的任务
   const myPendingTasks = tasks.filter((t) => {
@@ -75,7 +79,7 @@ export const HomeScreen: React.FC = () => {
             <TaskCard
               key={task.id}
               task={task}
-              onOpenPoll={(t) => setSelectedTaskForPoll(t)}
+              onOpenPoll={(t) => setSelectedTaskId(t.id)}
             />
           ))
         )}
@@ -85,7 +89,7 @@ export const HomeScreen: React.FC = () => {
       <PollModal
         visible={Boolean(selectedTaskForPoll)}
         task={selectedTaskForPoll}
-        onClose={() => setSelectedTaskForPoll(null)}
+        onClose={() => setSelectedTaskId(null)}
       />
     </View>
   );

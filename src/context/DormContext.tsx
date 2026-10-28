@@ -1,12 +1,13 @@
-// ==============================================================================
-// 宿舍清洁管理系统 (DormCleaner) - 全局状态管理 (DormContext)
-// ==============================================================================
-
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { AppState } from 'react-native';
 import { DormGroup, Member, Task, CleaningLog, VoteDecision, Poll } from '../types';
 import { getDataProvider, isSupabaseConfigured } from '../api';
 import { StorageService } from '../utils/storage';
-import { sendLocalCleaningNotification, sendGroupWebhookNotice } from '../utils/notification';
+import { sendLocalCleaningNotification } from '../utils/notification';
+import { activateIdentity, logoutIdentity, SessionLifecycle } from './sessionLifecycle';
+
+type Identity = { dorm: DormGroup; member: Member };
+type JoinParams = { dormName?: string; dormCode: string; memberName: string; pinCode: string; isCreating: boolean };
 
 interface DormContextType {
   currentDorm: DormGroup | null;
@@ -15,17 +16,13 @@ interface DormContextType {
   tasks: Task[];
   logs: CleaningLog[];
   isLoading: boolean;
+  isBootstrapping: boolean;
+  error: string | null;
   isMockMode: boolean;
   activePolls: Poll[];
-
-  // 核心业务操作
-  joinOrCreateDorm: (params: {
-    dormName?: string;
-    dormCode: string;
-    memberName: string;
-    pinCode: string;
-    isCreating: boolean;
-  }) => Promise<void>;
+  retryStartup: () => Promise<void>;
+  joinOrCreateDorm: (params: JoinParams) => Promise<void>;
+  switchDemoMember: (memberId: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshData: () => Promise<void>;
   startDirtyPoll: (taskId: string, reason?: string) => Promise<void>;
@@ -37,252 +34,184 @@ interface DormContextType {
 }
 
 const DormContext = createContext<DormContextType | null>(null);
+const messageOf = (err: unknown) => err instanceof Error ? err.message : '操作失败，请重试';
 
 export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const provider = useMemo(() => getDataProvider(), []);
+  const isMockMode = !isSupabaseConfigured();
   const [currentDorm, setCurrentDorm] = useState<DormGroup | null>(null);
   const [currentMember, setCurrentMember] = useState<Member | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [logs, setLogs] = useState<CleaningLog[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [pendingRequests, setPendingRequests] = useState(0);
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const identityRef = useRef<Identity | null>(null);
+  const generation = useRef(0);
+  const refreshSequence = useRef(0);
+  const pendingTasks = useRef(new Set<string>());
+  const identityTransition = useRef(false);
+  const sessionWarning = useRef<string | null>(null);
 
-  const prevPendingTasksRef = useRef<Set<string>>(new Set());
-
-  const provider = getDataProvider();
-  const isMockMode = !isSupabaseConfigured();
-
-  const refreshData = useCallback(async () => {
-    if (!currentDorm) return;
-    try {
-      const details = await provider.getDormDetails(currentDorm.id);
-      setCurrentDorm(details.dorm);
-      setMembers(details.members);
-      setTasks(details.tasks);
-      setLogs(details.logs);
-
-      // 检查是否有新进入 PENDING_CLEAN 状态的任务，触发系统强提醒
-      details.tasks.forEach((task) => {
-        const wasPending = prevPendingTasksRef.current.has(task.id);
-        const isNowPending = task.status === 'PENDING_CLEAN';
-
-        if (!wasPending && isNowPending) {
-          const targetRoster = task.rosters[task.currentRosterIndex] || task.rosters[0];
-          const isCurrentUser = targetRoster && currentMember?.id === targetRoster.memberId;
-          const targetName = targetRoster ? targetRoster.memberName : '室友';
-
-          // 触发安卓本地通知
-          sendLocalCleaningNotification({
-            taskTitle: task.title,
-            targetMemberName: targetName,
-            isCurrentUser: Boolean(isCurrentUser),
-          });
-
-          // 如果配置了 Webhook，发送群消息
-          sendGroupWebhookNotice(details.dorm.webhookUrl, {
-            taskTitle: task.title,
-            targetMemberName: targetName,
-            agreeCount: task.activePoll?.agreeCount || Math.ceil(details.members.length / 2),
-            totalMembers: details.members.length,
-          });
-        }
-      });
-
-      // 更新前次待打扫任务集合
-      prevPendingTasksRef.current = new Set(
-        details.tasks.filter((t) => t.status === 'PENDING_CLEAN').map((t) => t.id)
-      );
-    } catch (err) {
-      console.warn('刷新宿舍数据失败:', err);
-    }
-  }, [currentDorm, currentMember, provider]);
-
-  // 初始化加载：读取保存的会话，或在 Mock 模式下自动登录预设用户以方便直接体验
-  useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
-
-    const bootstrap = async () => {
-      setIsLoading(true);
-      try {
-        const session = await StorageService.getSession();
-        if (session) {
-          const res = await provider.joinOrCreateDorm({
-            dormCode: session.dormCode,
-            memberName: session.memberName,
-            pinCode: '1234',
-            isCreating: false,
-          });
-          setCurrentDorm(res.dorm);
-          setCurrentMember(res.member);
-          const details = await provider.getDormDetails(res.dorm.id);
-          setMembers(details.members);
-          setTasks(details.tasks);
-          setLogs(details.logs);
-        } else if (isMockMode) {
-          // 离线 Mock 模式默认自动进入 602 演示寝室（老王 - 舍长身份）
-          const res = await provider.joinOrCreateDorm({
-            dormCode: '60201',
-            memberName: '老王 (舍长)',
-            pinCode: '1234',
-            isCreating: false,
-          });
-          setCurrentDorm(res.dorm);
-          setCurrentMember(res.member);
-          const details = await provider.getDormDetails(res.dorm.id);
-          setMembers(details.members);
-          setTasks(details.tasks);
-          setLogs(details.logs);
-        }
-      } catch (e) {
-        console.warn('启动恢复会话失败:', e);
-      } finally {
-        setIsLoading(false);
+  const applyDetails = useCallback((details: Awaited<ReturnType<typeof provider.getDormDetails>>, member: Member, notify: boolean) => {
+    const updatedMember = details.members.find((item) => item.id === member.id);
+    if (!updatedMember) throw new Error('当前身份已失效，请退出后重新登录');
+    identityRef.current = { dorm: details.dorm, member: updatedMember };
+    setCurrentDorm(details.dorm); setCurrentMember(updatedMember);
+    setMembers(details.members); setTasks(details.tasks); setLogs(details.logs); setError(sessionWarning.current);
+    const nextPending = new Set<string>();
+    for (const task of details.tasks) {
+      if (task.status !== 'PENDING_CLEAN') continue;
+      nextPending.add(task.id);
+      if (!notify || pendingTasks.current.has(task.id)) continue;
+      const target = task.rosters[task.currentRosterIndex];
+      // 本地提醒仅发给当班人。群通知应由服务器统一发送。
+      if (target?.memberId === updatedMember.id) {
+        void sendLocalCleaningNotification({ taskTitle: task.title, targetMemberName: target.memberName, isCurrentUser: true });
       }
-    };
-
-    bootstrap();
-
-    return () => {
-      if (unsubscribe) unsubscribe();
-    };
+    }
+    pendingTasks.current = nextPending;
   }, []);
 
-  // 监听实时数据变动
-  useEffect(() => {
-    if (!currentDorm || !provider.subscribeToChanges) return;
-    const unsub = provider.subscribeToChanges(currentDorm.id, () => {
-      refreshData();
-    });
-    return unsub;
-  }, [currentDorm, provider, refreshData]);
-
-  const joinOrCreateDorm = async (params: {
-    dormName?: string;
-    dormCode: string;
-    memberName: string;
-    pinCode: string;
-    isCreating: boolean;
-  }) => {
-    setIsLoading(true);
+  const refreshData = useCallback(async () => {
+    if (identityTransition.current) return;
+    const identity = identityRef.current;
+    if (!identity) return;
+    const version = generation.current;
+    const request = ++refreshSequence.current;
+    setPendingRequests((count) => count + 1);
     try {
-      const res = await provider.joinOrCreateDorm(params);
-      setCurrentDorm(res.dorm);
-      setCurrentMember(res.member);
-      await StorageService.saveSession({
-        dormId: res.dorm.id,
-        memberId: res.member.id,
-        dormCode: res.dorm.code,
-        memberName: res.member.name,
-      });
-      const details = await provider.getDormDetails(res.dorm.id);
-      setMembers(details.members);
-      setTasks(details.tasks);
-      setLogs(details.logs);
-    } finally {
-      setIsLoading(false);
-    }
+      const details = await provider.getDormDetails(identity.dorm.id);
+      if (version === generation.current && request === refreshSequence.current) applyDetails(details, identity.member, true);
+    } catch (err) {
+      if (version === generation.current && request === refreshSequence.current) setError(messageOf(err));
+    } finally { setPendingRequests((count) => count - 1); }
+  }, [provider, applyDetails]);
+
+  const clearIdentity = useCallback(() => {
+    identityRef.current = null; pendingTasks.current.clear(); sessionWarning.current = null;
+    setCurrentDorm(null); setCurrentMember(null); setMembers([]); setTasks([]); setLogs([]); setError(null);
+  }, []);
+
+  const sessionLifecycle = useMemo<SessionLifecycle>(() => ({
+    load: (identity) => provider.getDormDetails(identity.dorm.id),
+    apply: (details, identity) => {
+      pendingTasks.current.clear();
+      sessionWarning.current = null;
+      applyDetails(details, identity.member, false);
+    },
+    restore: (identity) => provider.restoreSession({ dormId: identity.dorm.id, memberId: identity.member.id }),
+    clear: clearIdentity,
+    persist: (identity) => StorageService.saveSession({
+      dormId: identity.dorm.id, memberId: identity.member.id, mode: isMockMode ? 'mock' : 'cloud',
+    }),
+    clearPersisted: () => StorageService.clearSession(),
+    persistenceFailed: () => {
+      sessionWarning.current = '已进入但未能保存登录状态，下次请重新登录';
+      setError(sessionWarning.current);
+    },
+  }), [provider, isMockMode, applyDetails, clearIdentity]);
+
+  const activate = useCallback(async (identity: Identity) => {
+    await activateIdentity(sessionLifecycle, identity, identityRef.current);
+  }, [sessionLifecycle]);
+
+  const beginIdentityTransition = () => {
+    if (identityTransition.current) throw new Error('身份正在切换，请稍后重试');
+    identityTransition.current = true;
+    generation.current++;
   };
 
+  const retryStartup = useCallback(async () => {
+    if (identityTransition.current) return;
+    identityTransition.current = true;
+    generation.current++;
+    setIsBootstrapping(true); setError(null);
+    try {
+      const saved = await StorageService.getSession();
+      if (saved?.mode === (isMockMode ? 'mock' : 'cloud')) {
+        const identity = await provider.restoreSession(saved);
+        if (identity) await activate(identity);
+        else await StorageService.clearSession();
+      }
+    } catch (err) {
+      // 网络或存储故障时保留会话，允许重试，避免被静默登出。
+      setError(messageOf(err));
+    } finally { identityTransition.current = false; setIsBootstrapping(false); }
+  }, [provider, isMockMode, activate]);
+
+  useEffect(() => { void retryStartup(); }, [retryStartup]);
+  const dormId = currentDorm?.id;
+  const memberId = currentMember?.id;
+  useEffect(() => {
+    if (!dormId || !memberId) return;
+    const unsubscribe = provider.subscribeToChanges?.(dormId, () => { void refreshData(); });
+    const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') void refreshData(); });
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void refreshData(); }, 30000);
+    return () => { unsubscribe?.(); foreground.remove(); clearInterval(timer); };
+  }, [provider, dormId, memberId, refreshData]);
+
+  const joinOrCreateDorm = async (params: JoinParams) => {
+    beginIdentityTransition();
+    setPendingRequests((count) => count + 1);
+    try { await activate(await provider.joinOrCreateDorm(params)); }
+    finally { identityTransition.current = false; setPendingRequests((count) => count - 1); }
+  };
+  const switchDemoMember = async (nextMemberId: string) => {
+    const identity = identityRef.current;
+    if (!isMockMode || !identity || !provider.switchDemoMember) throw new Error('当前宿舍不支持演示身份切换');
+    beginIdentityTransition();
+    setPendingRequests((count) => count + 1);
+    try { await activate(await provider.switchDemoMember(identity.dorm.id, nextMemberId)); }
+    finally { identityTransition.current = false; setPendingRequests((count) => count - 1); }
+  };
   const logout = async () => {
-    await StorageService.clearSession();
-    setCurrentDorm(null);
-    setCurrentMember(null);
-    setTasks([]);
-    setMembers([]);
-    setLogs([]);
+    beginIdentityTransition();
+    setPendingRequests((count) => count + 1);
+    try {
+      await logoutIdentity(sessionLifecycle, identityRef.current, async () => { await provider.logout?.(); });
+    } finally { identityTransition.current = false; setPendingRequests((count) => count - 1); }
   };
-
+  const requireIdentity = () => {
+    if (identityTransition.current) throw new Error('身份正在切换，请稍后重试');
+    if (!identityRef.current) throw new Error('请先进入宿舍');
+    return identityRef.current;
+  };
   const startDirtyPoll = async (taskId: string, reason?: string) => {
-    if (!currentDorm || !currentMember) return;
-    await provider.createPoll({
-      dormId: currentDorm.id,
-      taskId,
-      initiatorId: currentMember.id,
-      reason,
-    });
-    await refreshData();
+    const { dorm, member } = requireIdentity();
+    await provider.createPoll({ dormId: dorm.id, taskId, initiatorId: member.id, reason }); await refreshData();
   };
-
   const castVote = async (pollId: string, decision: VoteDecision) => {
-    if (!currentMember) return;
-    await provider.castVote({
-      pollId,
-      memberId: currentMember.id,
-      decision,
-    });
-    await refreshData();
+    await provider.castVote({ pollId, memberId: requireIdentity().member.id, decision }); await refreshData();
   };
-
   const leaderResolvePoll = async (pollId: string, approve: boolean) => {
-    if (!currentMember || currentMember.role !== 'LEADER') return;
-    await provider.leaderForceResolvePoll({
-      pollId,
-      leaderId: currentMember.id,
-      approve,
-    });
-    await refreshData();
+    const { member } = requireIdentity();
+    if (member.role !== 'LEADER') throw new Error('只有舍长可以裁决投票');
+    await provider.leaderForceResolvePoll({ pollId, leaderId: member.id, approve }); await refreshData();
   };
-
   const completeCleaning = async (taskId: string, note?: string) => {
-    if (!currentMember) return;
-    await provider.completeCleaning({
-      taskId,
-      memberId: currentMember.id,
-      note,
-    });
-    await refreshData();
+    await provider.completeCleaning({ taskId, memberId: requireIdentity().member.id, note }); await refreshData();
   };
-
   const createTask = async (title: string, description: string, rosterMemberIds: string[]) => {
-    if (!currentDorm) return;
-    await provider.createTask({
-      dormId: currentDorm.id,
-      title,
-      description,
-      rosterMemberIds,
-    });
-    await refreshData();
+    const { dorm, member } = requireIdentity();
+    await provider.createTask({ dormId: dorm.id, actorId: member.id, title, description, rosterMemberIds }); await refreshData();
   };
-
   const updateRoster = async (taskId: string, memberIdsInOrder: string[]) => {
-    await provider.updateTaskRoster(taskId, memberIdsInOrder);
-    await refreshData();
+    await provider.updateTaskRoster(taskId, memberIdsInOrder, requireIdentity().member.id); await refreshData();
   };
 
-  const activePolls = tasks
-    .map((t) => t.activePoll)
-    .filter((p): p is Poll => Boolean(p && p.status === 'ACTIVE'));
-
-  return (
-    <DormContext.Provider
-      value={{
-        currentDorm,
-        currentMember,
-        members,
-        tasks,
-        logs,
-        isLoading,
-        isMockMode,
-        activePolls,
-        joinOrCreateDorm,
-        logout,
-        refreshData,
-        startDirtyPoll,
-        castVote,
-        leaderResolvePoll,
-        completeCleaning,
-        createTask,
-        updateRoster,
-      }}
-    >
-      {children}
-    </DormContext.Provider>
-  );
+  return <DormContext.Provider value={{
+    currentDorm, currentMember, members, tasks, logs, isLoading: pendingRequests > 0,
+    isBootstrapping, error, isMockMode,
+    activePolls: tasks.flatMap((task) => task.activePoll?.status === 'ACTIVE' ? [task.activePoll] : []),
+    retryStartup, joinOrCreateDorm, switchDemoMember, logout, refreshData,
+    startDirtyPoll, castVote, leaderResolvePoll, completeCleaning, createTask, updateRoster,
+  }}>{children}</DormContext.Provider>;
 };
 
 export const useDorm = (): DormContextType => {
-  const ctx = useContext(DormContext);
-  if (!ctx) {
-    throw new Error('useDorm must be used within a DormProvider');
-  }
-  return ctx;
+  const value = useContext(DormContext);
+  if (!value) throw new Error('useDorm must be used within a DormProvider');
+  return value;
 };

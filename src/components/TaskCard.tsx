@@ -3,9 +3,10 @@
 // ==============================================================================
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Task } from '../types';
 import { useDorm } from '../context/DormContext';
+import { useFeedback } from './FeedbackProvider';
 import { Sparkles, AlertCircle, CheckCircle2, Clock, ArrowRight, UserCheck } from 'lucide-react-native';
 
 interface TaskCardProps {
@@ -16,6 +17,7 @@ interface TaskCardProps {
 export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpenPoll }) => {
   const { currentMember, startDirtyPoll, completeCleaning } = useDorm();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { notify, confirm } = useFeedback();
 
   // 获取当前当班责任人
   const currentRoster = task.rosters[task.currentRosterIndex] || task.rosters[0];
@@ -26,49 +28,30 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpenPoll }) => {
   const isCurrentTarget = currentMember && currentRoster && currentMember.id === currentRoster.memberId;
   const isLeader = currentMember?.role === 'LEADER';
 
-  // 快捷发起“我觉得脏了”
-  const handleInitiatePoll = () => {
-    Alert.alert(
-      '发起清洁评议',
-      `确定感觉「${task.title}」脏了吗？将立即发起全寝室投票，赞成过半或舍长同意后将催促 ${currentRoster?.memberName || '当班人'} 打扫。`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '确定脏了，发起投票',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setIsSubmitting(true);
-              await startDirtyPoll(task.id, '感觉有点脏了，发起大家投票');
-            } finally {
-              setIsSubmitting(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleInitiatePoll = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const accepted = await confirm('发起清洁评议',
+        `确定「${task.title}」需要打扫了吗？半数室友赞成或舍长同意后，将由 ${currentRoster?.memberName || '当班人'} 负责。`,
+        '发起投票');
+      if (accepted) await startDirtyPoll(task.id, '感觉有点脏了，发起大家投票');
+    } catch (err) {
+      notify('发起失败', err instanceof Error ? err.message : '请重试');
+    } finally { setIsSubmitting(false); }
   };
 
-  // 确认打扫完毕
-  const handleMarkCleaned = () => {
-    Alert.alert(
-      '确认完成打扫',
-      `打扫完「${task.title}」了吗？确认后任务将恢复为洁净状态，排班轮换指针将推进至下一位室友（${nextRoster?.memberName}）。`,
-      [
-        { text: '再检查一下', style: 'cancel' },
-        {
-          text: '确认搞定',
-          onPress: async () => {
-            try {
-              setIsSubmitting(true);
-              await completeCleaning(task.id, '打扫完毕，已经恢复整洁');
-            } finally {
-              setIsSubmitting(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleMarkCleaned = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const accepted = await confirm('确认完成打扫',
+        `确认「${task.title}」已打扫干净？完成后将记录本次打扫，并轮到 ${nextRoster?.memberName || '下一位室友'}。`,
+        '确认完成');
+      if (accepted) await completeCleaning(task.id, '打扫完毕，已经恢复整洁');
+    } catch (err) {
+      notify('确认失败', err instanceof Error ? err.message : '请重试');
+    } finally { setIsSubmitting(false); }
   };
 
   return (
@@ -158,6 +141,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpenPoll }) => {
           <TouchableOpacity
             style={styles.pollButton}
             onPress={handleInitiatePoll}
+            accessibilityRole="button"
             disabled={isSubmitting}
             activeOpacity={0.8}
           >
@@ -170,11 +154,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpenPoll }) => {
           <TouchableOpacity
             style={styles.viewVoteButton}
             onPress={() => onOpenPoll(task)}
+            accessibilityRole="button"
             activeOpacity={0.8}
           >
             <Clock size={16} color="#B45309" />
             <Text style={styles.viewVoteButtonText}>
-              查看投票进度 ({task.activePoll?.agreeCount || 1}/{task.activePoll?.threshold || 2})
+              查看投票进度 ({task.activePoll?.agreeCount ?? 1}/{task.activePoll?.threshold ?? 2})
             </Text>
           </TouchableOpacity>
         )}
@@ -185,6 +170,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpenPoll }) => {
               <TouchableOpacity
                 style={styles.completeBtn}
                 onPress={handleMarkCleaned}
+                accessibilityRole="button"
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
