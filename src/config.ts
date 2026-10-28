@@ -3,10 +3,11 @@
 // ==============================================================================
 
 export const APP_CONFIG = {
-  // 如果尚未配置真实 Supabase，系统自动启用高保真 MockDataProvider 离线模式
-  // 填写后即可一键无缝切换到云端多端实时同步
-  SUPABASE_URL: '', // 例如: 'https://xxxxxxxx.supabase.co'
-  SUPABASE_ANON_KEY: '', // 例如: 'YOUR_PUBLIC_ANON_KEY'
+  // Expo 会把 EXPO_PUBLIC_ 变量打包到客户端；这里只能使用公开的 publishable key。
+  // 在 .env.local 配置，并先按 docs/DATABASE.md 初始化云端数据库与匿名登录。
+  // 未配置时继续使用本机数据，不访问云端。
+  SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL || '',
+  SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '',
 
   // 本地存储键名前缀
   STORAGE_KEYS: {

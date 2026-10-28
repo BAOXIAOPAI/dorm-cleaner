@@ -7,7 +7,12 @@
 1. 创建独立的 Supabase 项目，在 Authentication 的设置中开启 **Anonymous Sign-ins**。
 2. 在 SQL Editor 执行本目录的 `DATABASE.sql`，确认事务执行成功。
 3. 保持 `dorm_private` 不在 API 的 **Exposed schemas** 列表中；客户端只访问默认的 `public`。
-4. 在 `src/config.ts` 填入 Project URL 和 **anon / publishable key**。不要填写 `service_role` 或 secret key。
+4. 复制根目录 `.env.example` 为 `.env.local`，填入 Project URL 和 **Publishable key**：
+   ```dotenv
+   EXPO_PUBLIC_SUPABASE_URL=https://你的项目标识.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_你的公开密钥
+   ```
+   `.env.local` 已被 Git 忽略。Expo 会把这两个值打包进应用，所以不要填写 `service_role`、`sb_secret_`、数据库密码或个人访问令牌。
 5. 重启开发服务。舍长创建宿舍后获得 6 位邀请码，室友使用各自设备加入。
 6. 用两个设备分别验证加入、投票、完成、重启恢复和跨宿舍隔离，再投入使用。
 

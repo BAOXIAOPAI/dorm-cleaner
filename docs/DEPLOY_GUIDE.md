@@ -39,7 +39,7 @@ pnpm start --host lan
 
 1. 创建 Supabase 项目，在 Authentication 设置中开启 **Anonymous Sign-ins**。
 2. 阅读 [DATABASE.md](DATABASE.md)，在**新数据库**中执行 [DATABASE.sql](DATABASE.sql)。旧版数据库包含不同身份和 PIN 结构，应先导出备份并按数据库说明迁移，不能直接覆盖。
-3. 在 `src/config.ts` 填写项目 URL 和客户端公开 Key（anon/publishable）。客户端禁止放入 `service_role` 或 secret Key。
+3. 复制根目录 `.env.example` 为 `.env.local`，填写 `EXPO_PUBLIC_SUPABASE_URL` 与 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。使用客户端 Publishable key；禁止放入 `service_role`、Secret key 或数据库密码。
 4. 重启开发服务或重新构建。舍长创建宿舍后，把生成的邀请码给室友；室友各自在设备上用自己的昵称与 PIN 加入。
 5. 先用两个设备验证投票同步与角色权限，再给整个宿舍使用。
 

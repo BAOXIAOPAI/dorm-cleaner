@@ -113,17 +113,28 @@ export class SupabaseDataProvider implements IDataProvider {
 
   subscribeToChanges(dormId: string, onChange: () => void): () => void {
     const client = this.client;
-    const channel = client.channel(`dorm-${dormId}-${Date.now()}`);
+    let active = true;
+    const notify = () => { if (active) onChange(); };
+    const channel = client.channel(`dorm-${dormId}-${Date.now()}`, {
+      config: { postgres_changes_options: { wait: true, timeout: 15000 } },
+    });
     // 每次投票会更新 polls；排班和完成清洁会更新 tasks。RLS 进一步约束可见行。
     for (const table of ['members', 'tasks', 'polls']) {
       channel.on('postgres_changes', {
         event: '*', schema: 'public', table, filter: `dorm_id=eq.${dormId}`,
-      }, onChange);
+      }, notify);
     }
     channel.on('postgres_changes', {
       event: '*', schema: 'public', table: 'dorm_groups', filter: `id=eq.${dormId}`,
-    }, onChange).subscribe();
-    return () => { void client.removeChannel(channel); };
+    }, notify).subscribe((status) => {
+      // 初次订阅和重连就绪后补拉，覆盖断线期间或订阅建立前遗漏的变化。
+      if (status === 'SUBSCRIBED') notify();
+    });
+    return () => {
+      if (!active) return;
+      active = false;
+      void client.removeChannel(channel);
+    };
   }
 }
 
