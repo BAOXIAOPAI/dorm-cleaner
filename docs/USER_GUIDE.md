@@ -1,13 +1,13 @@
-# 合住体验版 · 用户指南
+# 苏宿 · 用户指南
 
-适用版本：0.3.1（v0.3.1-preview.1）。这是 Android 安装包，iPhone 不能安装 APK。当前最低 Android 版本为 7.0；具体手机上的安装与系统交互仍需真机体验。
+适用版本：0.3.2（v0.3.2-preview.1）。这是 Android 安装包，iPhone 不能安装 APK。当前最低 Android 版本为 7.0；具体手机上的安装与系统交互仍需真机体验。
 
 ## 1. 安装到安卓手机
 
-1. 打开 [GitHub 下载页](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.1-preview.1)，在 Assets 中下载 `hezhu-0.3.1-preview.apk`（约 59 MB）。仓库是私有的，需要登录有仓库权限的 GitHub 账号。只需下载 `.apk`，其他附件用于校验和追溯。
+1. 打开 [GitHub 下载页](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.2-preview.1)，在 Assets 中下载 `hezhu-0.3.2-preview.apk`（约 59 MB）。仓库是私有的，需要登录有仓库权限的 GitHub 账号。只需下载 `.apk`，其他附件用于校验和追溯。
 2. 如果在电脑上下载，将 APK 通过数据线或文件传输工具发到手机；也可以直接在手机浏览器下载。室友可直接接收你转发的同一份 APK，无需访问私有仓库。
 3. 在手机“文件管理”或“下载”中点开 APK，按系统提示安装。如果提示此来源无安装权限，进入提示中的“设置”，允许当前用于打开 APK 的浏览器或文件管理器安装应用，再返回继续。不同品牌的名称可能是“允许来自此来源的应用”或“安装未知应用”。这是按来源授权的 Android 安装流程，见 [Android 官方说明](https://developer.android.com/distribute/marketing-tools/alternative-distribution)。
-4. 安装后打开 **合住体验版**。无需安装 Expo Go，也不需要电脑开着开发服务；使用云端协作时，手机需联网。
+4. 安装后打开 **苏宿**。无需安装 Expo Go，也不需要电脑开着开发服务；使用云端协作时，手机需联网。
 
 若安装被阻止、提示解析失败或应用冲突，记录完整提示和手机型号后反馈。不要为了尝试解决问题先卸载旧版本，卸载会清除手机本地数据。
 

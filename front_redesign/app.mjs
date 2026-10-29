@@ -113,10 +113,10 @@ function navLink(page, label, glyph) {
   const active = route().page === page;
   return `<a href="#${page}"${active ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></a>`;
 }
-function brand(){ return '<div class="brand"><img src="./assets/mark.svg" width="34" height="34" alt=""><span>合住</span></div>'; }
+function brand(){ return '<div class="brand"><img src="./assets/mark.svg" width="34" height="34" alt=""><span>苏宿</span></div>'; }
 function shell(body) {
   const me=actor(state);
-  return `<div class="layout"><header class="site-header"><a href="#home" class="brand-link" aria-label="合住首页">${brand()}</a>
+  return `<div class="layout"><header class="site-header"><a href="#home" class="brand-link" aria-label="苏宿首页">${brand()}</a>
     <nav class="site-nav" aria-label="主导航">${navLink('home','清洁','clean')}${navLink('roster','排班','people')}${navLink('records','记录','history')}</nav>
     <div class="header-account"><button class="room-top" data-action="room">${esc(state.dorm.name)}${icon('down')}</button><button class="profile-trigger" data-action="actors" aria-label="当前${esc(me.name)}，切换演示身份">${avatar(me)}<span>${esc(me.name)}</span></button></div></header>
     <div class="canvas"><main id="main" class="content" tabindex="-1">${storageError?`<div class="empty" role="status"><p>${esc(storageError)}</p><button class="text-btn" data-action="reset">重新开始演示</button></div>`:''}${body}
@@ -202,11 +202,11 @@ function recordsPage() {
     `<div class="overview-strip"><div><strong class="num">${week.length}<span class="meta"> 次</span></strong><p>近 7 天 · 一起完成</p></div><div><strong class="num">${mine.length}<span class="meta"> 次</span></strong><p>近 7 天 · 你的付出</p></div><p class="summary-text">小事不大，每一次都让这里更舒服一点。</p></div>
     <div class="records-grid"><section><div class="records-toolbar"><div class="filters" aria-label="记录范围"><button class="filter" aria-pressed="${scope==='all'}" data-action="scope" data-value="all">全部记录</button><button class="filter" aria-pressed="${scope==='mine'}" data-action="scope" data-value="mine">我的记录</button></div><select name="project" aria-label="按清洁项目筛选" id="record-project"><option value="all">全部项目</option>${state.tasks.map(t=>`<option value="${esc(t.id)}"${taskFilter===t.id?' selected':''}>${esc(t.title)}</option>`).join('')}</select></div>
     <p class="meta" style="margin-bottom:20px">${scope==='mine'?'你的':'全部'}打扫记录 · 共 ${logs.length} 次${taskFilter!=='all'?' · '+esc(state.tasks.find(t=>t.id===taskFilter)?.title||''):''}</p>
-    ${logs.length?[...grouped].map(([date,items])=>`<section class="records-group"><h2>${date}</h2>${items.map(log=>`<article class="record">${avatar(member(log.memberId))}<div><h3>${esc(log.taskTitle)}</h3><p>${esc(log.memberName)} 完成了本轮打扫</p>${log.note?`<p class="record-note">${esc(log.note)}</p>`:''}</div><time datetime="${esc(log.cleanedAt)}">${formatDate(log.cleanedAt,{hour:'2-digit',minute:'2-digit'})}<span>已完成</span></time></article>`).join('')}</section>`).join(''):empty('这里还没有打扫记录','完成一轮清洁后，记录会出现在这里。','去看看清洁项目','#home')}</section><aside class="records-aside"><section class="room-panel"><h2 style="font-size:16px;margin-bottom:20px">近 7 天，大家的小事</h2>${state.members.map(m=>`<div class="member-row">${person(m)}<span class="num">${week.filter(log=>log.memberId===m.id).length}<small> 次</small></span></div>`).join('')}<p class="quiet-note">每一次打扫，都让合住更舒服。</p></section><div class="settings-section"><h3>记录的是谁？</h3><p>记录留给本轮实际当班人。舍长代确认时，也会注明是谁帮忙确认。</p></div></aside></div>`;
+    ${logs.length?[...grouped].map(([date,items])=>`<section class="records-group"><h2>${date}</h2>${items.map(log=>`<article class="record">${avatar(member(log.memberId))}<div><h3>${esc(log.taskTitle)}</h3><p>${esc(log.memberName)} 完成了本轮打扫</p>${log.note?`<p class="record-note">${esc(log.note)}</p>`:''}</div><time datetime="${esc(log.cleanedAt)}">${formatDate(log.cleanedAt,{hour:'2-digit',minute:'2-digit'})}<span>已完成</span></time></article>`).join('')}</section>`).join(''):empty('这里还没有打扫记录','完成一轮清洁后，记录会出现在这里。','去看看清洁项目','#home')}</section><aside class="records-aside"><section class="room-panel"><h2 style="font-size:16px;margin-bottom:20px">近 7 天，大家的小事</h2>${state.members.map(m=>`<div class="member-row">${person(m)}<span class="num">${week.filter(log=>log.memberId===m.id).length}<small> 次</small></span></div>`).join('')}<p class="quiet-note">每一次打扫，都让苏宿更舒服。</p></section><div class="settings-section"><h3>记录的是谁？</h3><p>记录留给本轮实际当班人。舍长代确认时，也会注明是谁帮忙确认。</p></div></aside></div>`;
 }
 function entryPage() {
   const create=route().params.get('mode')==='create';
-  return `<main class="entry" id="main"><section class="entry-story">${brand()}<h2>一间寝室，<br>一起照顾。</h2><p>不用每天排表，也不用一个人操心。<br>脏了投一票，干净了换下一位。</p><div class="entry-rotation">${state.tasks[0]?queue(state.tasks[0]):''}</div><small>合住 · 宿舍清洁协作</small></section><section class="entry-form"><h1>${create?'有间寝室，一起开始':'回到你的寝室'}</h1><p>${create?'建立清洁轮值，让室友一起分担。':'输入邀请码和昵称，新室友加入，老室友登录。'}</p>
+  return `<main class="entry" id="main"><section class="entry-story">${brand()}<h2>一间寝室，<br>一起照顾。</h2><p>不用每天排表，也不用一个人操心。<br>脏了投一票，干净了换下一位。</p><div class="entry-rotation">${state.tasks[0]?queue(state.tasks[0]):''}</div><small>苏宿 · 宿舍清洁协作</small></section><section class="entry-form"><h1>${create?'有间寝室，一起开始':'回到你的寝室'}</h1><p>${create?'建立清洁轮值，让室友一起分担。':'输入邀请码和昵称，新室友加入，老室友登录。'}</p>
     <div class="filters" aria-label="入舍方式"><a class="filter" href="#entry" aria-current="${!create?'page':'false'}">加入宿舍</a><a class="filter" href="#entry?mode=create" aria-current="${create?'page':'false'}">创建宿舍</a></div>
     <form id="entry-form" novalidate><div class="form-field"><label for="entry-room">${create?'宿舍名称':'宿舍邀请码'}</label><input id="entry-room" name="room" autocomplete="off" spellcheck="false" maxlength="30" placeholder="${create?'例如：我们 602…':'例如：60201…'}"><small id="entry-room-error" class="field-error"></small></div>
     <div class="form-field"><label for="entry-name">你的昵称</label><input id="entry-name" name="nickname" autocomplete="nickname" maxlength="20" placeholder="室友认识的名字…"><small id="entry-name-error" class="field-error"></small></div>
@@ -232,7 +232,7 @@ function renderModal() {
   } else if(view==='rules') {
     title='简单的清洁约定'; body=`<div class="settings-section"><h3>发现脏了，就投一票</h3><p>发起人自动赞成；发起时室友人数的一半向上取整，即本轮门槛。当前 ${state.members.length} 人寝室需要 ${Math.ceil(state.members.length/2)} 票。舍长发起或赞成，可直接通过。</p></div><div class="settings-section"><h3>一轮结束，再往后轮</h3><p>投票期间与待打扫时，冻结当班人和轮值。仅当班人或舍长可确认完成，记录归实际当班人，之后轮到下一位。</p></div><div class="settings-section"><h3>大家有时间考虑</h3><p>投票在 24 小时后结束。可以改投；新加入的室友从下一轮参与。未通过或过期，不会推进排班。</p></div><button class="btn full" style="margin-top:24px" data-action="close">知道了</button>`;
   } else if(view==='about') {
-    title='先体验，再一起打磨';body=`<p>这是“合住”的独立视觉与交互原型。</p><div class="settings-section"><h3>可以体验</h3><p>清洁状态、发起投票、切换室友参与、完成打扫、舍长排班、历史筛选。</p></div><div class="settings-section"><h3>关于这里的数据</h3><p>602 寝室、4 位室友、初始任务与打扫记录均为演示。操作仅保存在此浏览器；不会读取原 App 的数据，也不连接 Supabase。</p></div><div class="sheet-actions stacked"><a class="btn secondary" href="#entry">查看入舍页面</a><button class="text-btn" data-action="reset">重新开始演示</button></div>`;
+    title='先体验，再一起打磨';body=`<p>这是“苏宿”的独立视觉与交互原型。</p><div class="settings-section"><h3>可以体验</h3><p>清洁状态、发起投票、切换室友参与、完成打扫、舍长排班、历史筛选。</p></div><div class="settings-section"><h3>关于这里的数据</h3><p>602 寝室、4 位室友、初始任务与打扫记录均为演示。操作仅保存在此浏览器；不会读取原 App 的数据，也不连接 Supabase。</p></div><div class="sheet-actions stacked"><a class="btn secondary" href="#entry">查看入舍页面</a><button class="text-btn" data-action="reset">重新开始演示</button></div>`;
   } else if(view==='reset') {
     title='重新开始这次体验？';body=`<p>恢复 602 演示寝室的初始项目、投票和记录。本次设计预览中的操作将被替换，原 App 数据不受影响。</p><div class="sheet-actions"><button class="btn secondary" data-action="close">保留当前体验</button><button class="btn" data-action="confirm-reset">恢复演示</button></div>`;
   } else if(view==='start') {
@@ -346,7 +346,7 @@ window.addEventListener('hashchange',()=>{
   acceptedHash=location.hash;
   const page=route().page;render();
   if(page!==lastPage){window.scrollTo(0,0);document.querySelector('#main')?.focus({preventScroll:true});lastPage=page;}
-  document.title=`合住 · ${viewTitles[page]}`;
+  document.title=`苏宿 · ${viewTitles[page]}`;
 });
 window.addEventListener('beforeunload',event=>{if(modalDirty){event.preventDefault();event.returnValue='';}});
 setInterval(()=>{if(sheet.open&&modalDirty)return;const next=structuredClone(state);if(expirePolls(next).length){state=next;try{if(!storageBlocked)localStorage.setItem(STORE,JSON.stringify(state));}catch{storageBlocked=true;storageError='自动保存暂时不可用，当前体验仍可继续。';}modalKey='';render(true);toast('到期的投票已结束，轮值保持不变。');}},30000);

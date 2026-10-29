@@ -115,7 +115,7 @@ export const JoinDormScreen: React.FC = () => {
             <Text style={styles.storyTitle} accessibilityRole="header">{'一间寝室，\n一起照顾。'}</Text>
             <Text style={styles.storyCopy}>不用每天排表，也不用一个人操心。{ '\n' }脏了投一票，干净了换下一位。</Text>
             <View style={styles.storyRule} />
-            <Text style={styles.storyFoot}>合住 · 宿舍清洁协作</Text>
+            <Text style={styles.storyFoot}>苏宿 · 宿舍清洁协作</Text>
           </View>}
 
           <View style={[styles.form, wide && styles.formWide]}>

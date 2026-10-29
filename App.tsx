@@ -49,7 +49,7 @@ const FontGate: React.FC<{ retry: () => void }> = ({ retry }) => {
     HezhuSerifMedium: require('./assets/fonts/HezhuSerifMedium.ttf'),
     InstrumentSans: require('./assets/fonts/InstrumentSans.ttf'),
   });
-  if (!ready) return <View style={s.loading}><ActivityIndicator color={c.accent} /><NativeText style={s.loadingText}>{error ? '字体未能加载，寝室数据仍保留。' : '正在准备合住…'}</NativeText>{Boolean(error) && <Pressable accessibilityRole="button" onPress={retry} style={s.retry}><NativeText>重新加载</NativeText></Pressable>}</View>;
+  if (!ready) return <View style={s.loading}><ActivityIndicator color={c.accent} /><NativeText style={s.loadingText}>{error ? '字体未能加载，寝室数据仍保留。' : '正在准备苏宿…'}</NativeText>{Boolean(error) && <Pressable accessibilityRole="button" onPress={retry} style={s.retry}><NativeText>重新加载</NativeText></Pressable>}</View>;
   return <FeedbackProvider><DormProvider><AppContent /></DormProvider></FeedbackProvider>;
 };
 export default function App() {

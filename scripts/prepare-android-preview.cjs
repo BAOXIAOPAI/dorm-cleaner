@@ -90,7 +90,7 @@ function collect() {
     return `${hash}  ${name}`;
   });
   fs.writeFileSync(path.join(output, 'SHA256SUMS'), hashes.join('\n') + '\n');
-  fs.writeFileSync(path.join(output, 'BUILD_README.md'), `# 合住 Android 体验版 · 未签名构建产物\n\n` +
+  fs.writeFileSync(path.join(output, 'BUILD_README.md'), `# 苏宿 Android 体验版 · 未签名构建产物\n\n` +
     `- 包名：${PREVIEW_PACKAGE}\n- 版本：${version} (${versionCode})\n- 提交：${commit}\n- 构建时间：${new Date().toISOString()}\n\n` +
     `这份 APK 尚未签名，不能直接安装。它由 release 构建生成，已包含 JavaScript 和资源；签署后的体验包无需 Metro 开发服务器。\n\n` +
     `下载后先验证 SHA256SUMS；使用本机固定保存的私有体验签名和随包 apksigner.jar 签署 APK，再执行 apksigner verify。私钥不在此产物、Git 仓库或 CI 中。不要每次构建重新生成签名，否则无法覆盖升级。\n\n` +

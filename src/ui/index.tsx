@@ -37,11 +37,11 @@ export const Avatar: React.FC<{ name: string; color?: string; size?: number }> =
 );
 
 export const Brand: React.FC<{ compact?: boolean }> = ({ compact }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessible accessibilityLabel="合住，宿舍清洁协作">
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessible accessibilityLabel="苏宿，宿舍清洁协作">
     <Svg width={compact ? 27 : 32} height={compact ? 27 : 32} viewBox="0 0 40 40" aria-hidden>
       <G fill="#B56145"><Path d="M19 19C5 20 3 10 9 6c6-4 12 3 10 13Z" /><Path d="M21 19C20 5 30 3 34 9c4 6-3 12-13 10Z" /><Path d="M21 21c14-1 16 9 10 13-6 4-12-3-10-13Z" /><Path d="M19 21C20 35 10 37 6 31c-4-6 3-12 13-10Z" /></G>
     </Svg>
-    <Text style={serif(compact ? 23 : 27)}>合住</Text>
+    <Text style={serif(compact ? 23 : 27)}>苏宿</Text>
   </View>
 );
 
