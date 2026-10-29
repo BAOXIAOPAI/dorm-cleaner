@@ -2,9 +2,17 @@
 
 当前路线使用 GitHub Actions 上的 Android SDK 原生构建，无需 EAS 登录。CI 只生成未签名 APK；私有体验签名留在本机，下载构建产物后签署，再把可安装 APK 提供给用户。
 
-## 0.3.1 下载与安装
+## 0.3.2 苏宿：下载与安装
 
-当前体验版本：[v0.3.1-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.1-preview.1)。下载 `hezhu-0.3.1-preview.apk`，使用与 0.3.0 相同的私有体验签名，versionCode 提高为 4，可覆盖升级。新寝室默认空任务，首页使用紧凑任务列表，主要操作保留在首屏。
+当前版本：[v0.3.2-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.2-preview.1)。下载 `hezhu-0.3.2-preview.apk`，安装后名称为“苏宿”。使用原体验签名和包名，versionCode 5，可覆盖升级。
+
+原生源提交 `66b459b7ba083dbe65ea91a372b02955c3f5fee0`，[构建 40863280727](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40863280727) 通过。已检查 Android 资源中的“苏宿”名称、包内两份衬线字体的品牌字形、原签名指纹一致，以及云端公开配置和资源完整性。真机安装和系统显示仍待反馈。
+
+SHA-256：`5042a409f6de7cd15506b7c95f981fca386d6fa1ec874b8844bc16e1ede46cf7`。操作见 [用户指南](USER_GUIDE.md)。
+
+## 历史版本 0.3.1
+
+历史体验版本：[v0.3.1-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.1-preview.1)。下载 `hezhu-0.3.1-preview.apk`，使用与 0.3.0 相同的私有体验签名，versionCode 提高为 4，可覆盖升级。新寝室默认空任务，首页使用紧凑任务列表，主要操作保留在首屏。
 
 原生源提交 `86d317d52b491fbb615960d64a7961a07defc662`，[构建 40857184107](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40857184107) 通过。已验证 v2/v3 签名、原签名指纹一致、内置云端公开配置、三份字体、arm64/arm32 运行库和 CRC；真机安装与系统交互仍待反馈。
 
