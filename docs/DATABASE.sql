@@ -221,11 +221,6 @@ BEGIN
     INSERT INTO dorm_private.member_credentials(member_id, pin_hash)
       VALUES (v_member.id, extensions.crypt(p_pin, extensions.gen_salt('bf', 10)));
     UPDATE public.dorm_groups SET leader_id = v_member.id WHERE id = v_dorm.id;
-    INSERT INTO public.tasks(dorm_id, title, description, member_cutoff) VALUES
-      (v_dorm.id, '卫生间深度保洁', '洗手台、马桶和地面清洁', v_member.join_order),
-      (v_dorm.id, '洗漱水池与镜面清洁', '清理水垢、毛发并擦亮镜面', v_member.join_order);
-    INSERT INTO public.task_rosters(task_id, member_id, order_index)
-      SELECT id, v_member.id, 0 FROM public.tasks WHERE dorm_id = v_dorm.id;
   ELSE
     SELECT * INTO v_dorm FROM public.dorm_groups WHERE code = upper(btrim(p_dorm_code)) FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION '邀请码不正确，请核对后重试'; END IF;

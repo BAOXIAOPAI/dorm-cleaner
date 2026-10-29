@@ -23,20 +23,22 @@ const destinations = [
 const AppContent = () => {
   const { currentDorm, currentMember, isBootstrapping, error, refreshData } = useDorm();
   const [tab, setTab] = useState<Tab>('HOME');
+  const [manageCreate, setManageCreate] = useState(false);
+  const openTab = (next: Tab) => { setManageCreate(false); setTab(next); };
   const wide = useWindowDimensions().width >= 900;
   useEffect(() => { if (currentMember) void requestNotificationPermission(); }, [currentMember?.id]);
   useEffect(() => setTab('HOME'), [currentDorm?.id]);
   if (isBootstrapping) return <View style={s.loading}><ActivityIndicator color={c.accent} /><Text style={s.loadingText}>正在恢复寝室记录…</Text></View>;
   if (!currentDorm || !currentMember) return <SafeAreaView style={s.safe}><JoinDormScreen /></SafeAreaView>;
   return <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-    <HeaderBar navigation={wide ? <View style={s.topNav}>{destinations.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => setTab(item.id)} style={[s.topTab, tab === item.id && s.topActive]}><Text style={{ color: tab === item.id ? c.ink : c.muted, fontSize: 14 }}>{item.label}</Text></Pressable>)}</View> : undefined} />
+    <HeaderBar navigation={wide ? <View style={s.topNav}>{destinations.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => openTab(item.id)} style={[s.topTab, tab === item.id && s.topActive]}><Text style={{ color: tab === item.id ? c.ink : c.muted, fontSize: 14 }}>{item.label}</Text></Pressable>)}</View> : undefined} />
     {Boolean(error) && <Pressable accessibilityRole="button" onPress={refreshData} style={s.error}><Text style={s.errorText}>{error} · 点击重试</Text></Pressable>}
     <View style={{ flex: 1, minHeight: 0 }}>
-      {tab === 'HOME' && <HomeScreen onOpenManage={() => setTab('MANAGE')} onOpenLogs={() => setTab('LOGS')} />}
-      {tab === 'MANAGE' && <ManageScreen />}
+      {tab === 'HOME' && <HomeScreen onOpenManage={(create = false) => { setManageCreate(create); setTab('MANAGE'); }} />}
+      {tab === 'MANAGE' && <ManageScreen initialCreate={manageCreate} />}
       {tab === 'LOGS' && <LogsScreen />}
     </View>
-    {!wide && <View style={s.tabs} accessibilityRole="tablist">{destinations.map(({ id, label, Icon }) => <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={({ pressed }) => [s.tab, pressed && { backgroundColor: c.tonal }]}>
+    {!wide && <View style={s.tabs} accessibilityRole="tablist">{destinations.map(({ id, label, Icon }) => <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === id }} onPress={() => openTab(id)} style={({ pressed }) => [s.tab, pressed && { backgroundColor: c.tonal }]}>
       <Icon size={20} color={tab === id ? c.ink : c.muted} strokeWidth={tab === id ? 2 : 1.6} aria-hidden /><Text style={{ color: tab === id ? c.ink : c.muted, fontSize: 11, marginTop: 4 }}>{label}</Text>
     </Pressable>)}</View>}
   </SafeAreaView>;

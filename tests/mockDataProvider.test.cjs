@@ -300,7 +300,7 @@ test('leader rejection and timeout both release the task and admit waiting membe
 test('a single-member dorm auto-approves and a waiting newcomer gets the next turn', async () => {
   const { provider } = setup();
   const leader = await create(provider, 'ROOM01');
-  const task = (await provider.getDormDetails(leader.dorm.id)).tasks[0];
+  const task = await provider.createTask({ dormId: leader.dorm.id, title: '自己添加的任务', description: '', rosterMemberIds: [leader.member.id], actorId: leader.member.id });
   const poll = await provider.createPoll({ dormId: leader.dorm.id, taskId: task.id, initiatorId: leader.member.id });
   assert.equal(poll.status, 'APPROVED');
   const newcomer = await join(provider, 'ROOM01', '新室友');
@@ -348,4 +348,16 @@ test('leader may confirm for the responsible member while credit and rotation st
   const recovered = restart();
   await demo(recovered);
   assert.deepEqual(await details(recovered), state);
+});
+
+ test('new dorms start empty; explicitly created tasks survive restart and demo tasks remain', async () => {
+  const { provider, restart } = setup();
+  const leader = await create(provider, 'EMPTY1');
+  assert.equal((await provider.getDormDetails(leader.dorm.id)).tasks.length, 0);
+  const task = await provider.createTask({ dormId: leader.dorm.id, title: '倒垃圾', description: '', rosterMemberIds: [leader.member.id], actorId: leader.member.id });
+  const recovered = restart();
+  await recovered.restoreSession({ dormId: leader.dorm.id, memberId: leader.member.id });
+  assert.equal((await recovered.getDormDetails(leader.dorm.id)).tasks[0].id, task.id);
+  await demo(recovered);
+  assert.equal((await details(recovered)).tasks.length, 2);
 });

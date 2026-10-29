@@ -11,12 +11,12 @@ const orderedRoster = (task: Task) => [
   ...task.rosters.slice(task.currentRosterIndex), ...task.rosters.slice(0, task.currentRosterIndex),
 ];
 
-export const ManageScreen: React.FC = () => {
+export const ManageScreen: React.FC<{ initialCreate?: boolean }> = ({ initialCreate = false }) => {
   const { currentDorm, currentMember, members, tasks, createTask, updateRoster, refreshData, isLoading } = useDorm();
   const { notify, confirm } = useFeedback();
   const wide = useWindowDimensions().width >= 960;
   const isLeader = currentMember?.role === 'LEADER';
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(initialCreate && isLeader);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [formError, setFormError] = useState('');
@@ -46,7 +46,7 @@ export const ManageScreen: React.FC = () => {
   };
   const create = async () => {
     if (lock.current) return;
-    if (!title.trim()) { setFormError('给这件清洁小事起个名字吧。'); titleInput.current?.focus(); return; }
+    if (!title.trim()) { setFormError('请输入任务名称。'); titleInput.current?.focus(); return; }
     lock.current = true; setSaving(true); setFormError('');
     try {
       await createTask(title.trim(), description.trim(), members.map((member) => member.id));
@@ -90,15 +90,10 @@ export const ManageScreen: React.FC = () => {
   return <View style={styles.page}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refreshData} colors={[colors.accent]} tintColor={colors.accent} />}>
-      <PageHeading title="一起分担，轮着来" subtitle="按需轮值，没有固定打扫日。" action={isLeader && wide ? <Button label="新建项目" icon={<Plus size={16} color={colors.surface} />} onPress={() => { setFormError(''); setAdding(true); }} /> : undefined} />
-      <View style={styles.summary}>
-        <View style={styles.summaryNumbers}><View style={styles.stat}><Text style={styles.number}>{members.length}</Text><Text style={styles.meta}>位室友</Text></View><View style={styles.stat}><Text style={styles.number}>{tasks.length}</Text><Text style={styles.meta}>项清洁轮值</Text></View></View>
-        <Text style={styles.summaryCopy}>{isLeader ? '你是舍长，可以新建项目和调整空闲项目的顺序。' : '顺序由舍长调整，本轮结束后自动轮到下一位。'}</Text>
-      </View>
+      <PageHeading title="排班" subtitle={`${members.length} 位室友 · ${tasks.length} 项任务`} action={isLeader ? <Button label="新建任务" icon={<Plus size={16} color={colors.surface} />} onPress={() => { setFormError(''); setAdding(true); }} /> : undefined} />
       <View style={[styles.columns, wide && styles.wideColumns]}>
         <View style={styles.mainColumn}>
-          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>轮值顺序</Text><View>{isLeader && !wide ? <Button label="新建项目" icon={<Plus size={16} color={colors.surface} />} onPress={() => { setFormError(''); setAdding(true); }} /> : <Text style={styles.meta}>完成一轮，往后一步</Text>}</View></View>
-          {!tasks.length && <View style={styles.empty}><Text style={styles.emptyTitle}>还没有清洁项目</Text><Text style={styles.emptyCopy}>{isLeader ? '添加第一件清洁小事，室友就能一起轮值。' : '舍长添加项目后，这里会显示轮值顺序。'}</Text>{isLeader && <Button label="添加清洁项目" variant="secondary" onPress={() => setAdding(true)} />}</View>}
+          {!tasks.length && <View style={styles.empty}><Text style={styles.emptyTitle}>还没有清洁项目</Text><Text style={styles.emptyCopy}>{isLeader ? '按需要添加任务。' : '舍长添加项目后，这里会显示轮值顺序。'}</Text>{isLeader && <Button label="新建任务" variant="secondary" onPress={() => setAdding(true)} />}</View>}
           {tasks.map((task) => <View key={task.id} style={styles.rosterSection}>
             <View style={styles.taskHeader}><Text style={styles.taskTitle}>{task.title}</Text>{isLeader && task.status === 'CLEAN' ? <Button label="调整顺序" variant="text" onPress={() => edit(task)} /> : <Text style={[styles.status, task.status !== 'CLEAN' && styles.activeStatus]}>{task.status === 'CLEAN' ? '目前整洁' : task.status === 'VOTING' ? '投票中' : '待打扫'}</Text>}</View>
             {Boolean(task.description) && <Text style={styles.meta}>{task.description}</Text>}
@@ -108,20 +103,20 @@ export const ManageScreen: React.FC = () => {
                 <Text style={styles.queueName}>{item.memberName}</Text><Text style={[styles.queueLabel, index === 0 && styles.currentLabel]}>{index === 0 ? '本轮当班' : index === 1 ? '下一位' : `第 ${index + 1} 位`}</Text>
               </View>)}
             </View>
-            <View style={styles.noteRow}>{task.status !== 'CLEAN' && <LockKeyhole size={13} color={colors.muted} />}<Text style={styles.note}>{task.status === 'CLEAN' ? '当前当班人保持不变，完成后按顺序轮换。' : '本轮进行中，完成或结束投票后可调整排班。'}</Text></View>
+            {task.status !== 'CLEAN' && <View style={styles.noteRow}><LockKeyhole size={13} color={colors.muted} /><Text style={styles.note}>本轮结束后可调整排班</Text></View>}
           </View>)}
         </View>
         <View style={[styles.aside, wide && styles.wideAside]}>
-          <View style={styles.roomPanel}><Text style={styles.roomName}>{currentDorm?.name}</Text><Text style={styles.meta}>这间寝室，我们一起照顾</Text>
+          <View style={styles.roomPanel}><Text style={styles.roomName}>{currentDorm?.name}</Text>
             <View style={styles.members}>{members.map((member) => <View key={member.id} style={styles.memberRow}><Avatar name={member.name} color={member.avatarColor} size={32} /><Text style={styles.memberName}>{member.name}</Text><Text style={styles.role}>{member.id === currentMember?.id ? (member.role === 'LEADER' ? '你 · 舍长' : '你') : member.role === 'LEADER' ? '舍长' : '室友'}</Text></View>)}</View>
             <View style={styles.invite}><View style={styles.inviteCode}><Text style={styles.meta}>寝室邀请码</Text><Text selectable style={styles.code}>{currentDorm?.code}</Text></View><Button label={copied ? '已复制' : Platform.OS === 'web' ? '复制码' : '分享码'} variant="text" icon={copied ? <Check size={15} color={colors.positive} /> : <Copy size={15} color={colors.ink} />} onPress={shareCode} /></View>
             <Text style={styles.note}>室友用邀请码、昵称和个人 PIN 加入。</Text>
           </View>
-          <View style={styles.rules}><Text style={styles.rulesTitle}>这间寝室的小约定</Text><Text style={styles.rulesCopy}>半数室友赞成，或舍长同意后开始打扫。{ '\n' }本轮进行时，选民和当班人保持不变。{ '\n' }打扫记录归实际当班人，完成后轮到下一位。</Text></View>
+
         </View>
       </View>
     </ScrollView>
-    <Sheet visible={adding} title="添一件清洁小事" onClose={() => { void closeAdd(); }} footer={<Button label={saving ? '正在创建…' : '创建清洁项目'} loading={saving} disabled={saving} onPress={() => { void create(); }} />}>
+    <Sheet visible={adding} title="新建任务" onClose={() => { void closeAdd(); }} footer={<Button label={saving ? '正在创建…' : '创建任务'} loading={saving} disabled={saving} onPress={() => { void create(); }} />}>
       <Text style={styles.sheetCopy}>默认所有室友参与，按当前成员顺序轮值。</Text>
       <Text style={styles.label}>项目名称</Text><TextInput ref={titleInput} accessibilityLabel="项目名称" style={styles.input} value={title} onChangeText={(value) => { setTitle(value); setFormError(''); }} editable={!saving} maxLength={100} placeholder="比如：公共冰箱…" placeholderTextColor={colors.muted} autoCapitalize="none" />
       <Text style={styles.label}>打扫范围 · 选填</Text><TextInput accessibilityLabel="打扫范围，选填" style={[styles.input, styles.multiline]} value={description} onChangeText={setDescription} editable={!saving} maxLength={500} placeholder="需要打扫哪些地方…" placeholderTextColor={colors.muted} multiline textAlignVertical="top" />

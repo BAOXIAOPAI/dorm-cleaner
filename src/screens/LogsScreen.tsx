@@ -48,8 +48,8 @@ export const LogsScreen: React.FC = () => {
 
   return <View style={styles.page}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refreshData} colors={[colors.accent]} tintColor={colors.accent} />}>
-      <PageHeading title="每一点付出，都记得" subtitle="打扫记录归实际当班人，舍长代确认也会注明。" />
-      <View style={styles.summary}><View style={styles.stats}><View style={styles.stat}><Text style={styles.number}>{weekLogs.length}<Text style={styles.unit}> 次</Text></Text><Text style={styles.meta}>近 7 天 · 一起完成</Text></View><View style={styles.stat}><Text style={styles.number}>{myWeekCount}<Text style={styles.unit}> 次</Text></Text><Text style={styles.meta}>近 7 天 · 你的付出</Text></View></View><Text style={styles.summaryNote}>小事不大，每一次都让这里更舒服一点。</Text></View>
+      <PageHeading title="打扫记录" />
+      <View style={styles.summary}><View style={styles.stats}><View style={styles.stat}><Text style={styles.number}>{weekLogs.length}<Text style={styles.unit}> 次</Text></Text><Text style={styles.meta}>近 7 天 · 一起完成</Text></View><View style={styles.stat}><Text style={styles.number}>{myWeekCount}<Text style={styles.unit}> 次</Text></Text><Text style={styles.meta}>近 7 天 · 你的付出</Text></View></View></View>
       <View style={[styles.columns, wide && styles.wideColumns]}>
         <View style={styles.mainColumn}>
           <View style={styles.toolbar}>
@@ -76,12 +76,12 @@ export const LogsScreen: React.FC = () => {
           </View>)}
         </View>
         <View style={[styles.aside, wide && styles.wideAside]}>
-          <View style={styles.roomPanel}><Text style={styles.panelTitle}>近 7 天，大家的小事</Text>
+          <View style={styles.roomPanel}><Text style={styles.panelTitle}>近 7 天贡献</Text>
             {members.map((member) => <View key={member.id} style={styles.memberRow}><Avatar name={member.name} color={member.avatarColor} size={30} /><Text style={styles.memberName}>{member.name}</Text><Text style={styles.memberCount}>{weekLogs.filter((log) => log.memberId === member.id).length}<Text style={styles.unit}> 次</Text></Text></View>)}
             {!members.length && <Text style={styles.meta}>室友信息暂未载入，可下拉刷新。</Text>}
-            <Text style={styles.panelNote}>每一次打扫，都让合住更舒服。</Text>
+
           </View>
-          <View style={styles.explanation}><Text style={styles.explanationTitle}>记录的是谁？</Text><Text style={styles.explanationCopy}>记录留给本轮实际当班人。舍长代确认时，也会注明是谁帮忙确认。</Text></View>
+
         </View>
       </View>
     </ScrollView>

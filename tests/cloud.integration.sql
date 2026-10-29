@@ -36,6 +36,23 @@ BEGIN
   IF NOT v_failed THEN RAISE EXCEPTION 'TEST FAILED: expected error matching %', p_pattern; END IF;
 END $$;
 
+-- Exercise the migration against the previous function on this disposable database.
+\ir ../docs/migrations/20261029_empty_new_dorm.rollback.sql
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000008', false);
+CREATE TEMP TABLE migration_snapshot AS
+  SELECT public.join_or_create_dorm('迁移保留测试', '', '迁移舍长', '5678', true) AS identity,
+    (SELECT proacl::text FROM pg_proc WHERE oid = 'dorm_private.join_or_create_dorm(text,text,text,text,boolean)'::regprocedure) AS acl;
+\ir ../docs/migrations/20261029_empty_new_dorm.sql
+\ir ../docs/migrations/20261029_empty_new_dorm.sql
+DO $$
+DECLARE saved jsonb; saved_acl text;
+BEGIN
+  SELECT identity, acl INTO saved, saved_acl FROM migration_snapshot;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.tasks WHERE dorm_id = (saved#>>'{dorm,id}')::uuid) = 2, 'migration preserves existing preset tasks');
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.task_rosters r JOIN public.tasks t ON t.id=r.task_id WHERE t.dorm_id = (saved#>>'{dorm,id}')::uuid) = 2, 'migration preserves existing rosters');
+  PERFORM pg_temp.assert_true((SELECT proacl::text FROM pg_proc WHERE oid = 'dorm_private.join_or_create_dorm(text,text,text,text,boolean)'::regprocedure) IS NOT DISTINCT FROM saved_acl, 'migration preserves function grants');
+END $$;
+
 DO $$
 DECLARE
   leader jsonb; a jsonb; b jsonb; c jsonb; newcomer jsonb; other_dorm jsonb; latest jsonb; rebound jsonb;
@@ -48,6 +65,9 @@ BEGIN
   leader := public.join_or_create_dorm('测试宿舍', '', '舍长', '5678', true);
   PERFORM pg_temp.assert_true((leader#>>'{dorm,code}') ~ '^[A-Z0-9]{6}$', 'six-character invitation');
   PERFORM pg_temp.assert_true(NOT ((leader->'member') ? 'pinCode'), 'PIN never returned');
+  details := public.get_dorm_details((leader#>>'{dorm,id}')::uuid);
+  PERFORM pg_temp.assert_true(jsonb_array_length(details->'tasks') = 0, 'new cloud dorm starts without preset tasks');
+  PERFORM public.create_cleaning_task((leader#>>'{dorm,id}')::uuid, (leader#>>'{member,id}')::uuid, '自建任务', '', ARRAY[(leader#>>'{member,id}')::uuid]);
   PERFORM pg_temp.become(2);
   a := public.join_or_create_dorm('', leader#>>'{dorm,code}', '成员1', '5678', false);
   PERFORM pg_temp.become(3);

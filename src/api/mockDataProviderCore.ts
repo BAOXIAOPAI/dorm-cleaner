@@ -231,8 +231,6 @@ export class MockDataProvider implements IDataProvider {
           dorm: { id: dormId, name: params.dormName?.trim() || '我的温馨宿舍', code, leaderId: member.id, createdAt: this.timestamp() },
           members: [member], pins: { [member.id]: pin }, tasks: [], polls: [], pollVoters: {}, pendingRosterMembers: {}, logs: [],
         };
-        const taskId = this.id(database, 'task');
-        local.tasks.push({ id: taskId, dormId, title: '卫生间深度保洁', description: '洗手台、马桶和瓷砖缝刷洗', status: 'CLEAN', currentRosterIndex: 0, rosters: makeRoster(taskId, [member]) });
         database.dorms[dormId] = local;
       } else {
         local = Object.values(database.dorms).find((item) => item.dorm.code === code)!;

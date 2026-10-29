@@ -42,7 +42,8 @@ async function rpc(client, name, args) {
     const details = await rpc(clients[0], 'get_dorm_details', { p_dorm_id: leader.dorm.id });
     assert.equal(details.members.length, 3);
     assert.ok(!JSON.stringify(details.members).includes('pinCode'));
-    const task = details.tasks[0];
+    assert.equal(details.tasks.length, 0, 'New cloud dorm must not contain preset tasks');
+    const task = await rpc(clients[0], 'create_cleaning_task', { p_dorm_id: leader.dorm.id, p_actor_id: leader.member.id, p_title: '云端验收任务', p_description: '', p_member_ids: identities.map(item => item.member.id) });
     console.log('PASS cloud dorm creation, invitation joining and PIN-free member payloads');
     const visible = await clients[2].from('tasks').select('id').eq('id', task.id).single();
     assert.equal(visible.error, null);
