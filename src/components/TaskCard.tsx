@@ -1,400 +1,84 @@
-// ==============================================================================
-// 宿舍清洁管理系统 (DormCleaner) - 任务卡片组件 (TaskCard)
-// ==============================================================================
-
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { ArrowRight, Check, ChevronRight } from 'lucide-react-native';
 import { Task } from '../types';
 import { useDorm } from '../context/DormContext';
 import { useFeedback } from './FeedbackProvider';
-import { Sparkles, AlertCircle, CheckCircle2, Clock, ArrowRight, UserCheck } from 'lucide-react-native';
+import { Avatar, Button, Sheet, Text, ui } from '../ui';
+import { colors as c, serif } from '../ui/theme';
 
-interface TaskCardProps {
-  task: Task;
-  onOpenPoll: (task: Task) => void;
-}
-
-export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpenPoll }) => {
+export const taskPerson = (task: Task) => task.rosters[task.currentRosterIndex] || task.rosters[0];
+export const TaskCard: React.FC<{ task: Task; onOpenPoll: (task: Task) => void; featured?: boolean }> = ({ task, onOpenPoll, featured = false }) => {
   const { currentMember, startDirtyPoll, completeCleaning } = useDorm();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const { notify, confirm } = useFeedback();
-
-  // 获取当前当班责任人
-  const currentRoster = task.rosters[task.currentRosterIndex] || task.rosters[0];
-  // 获取下一顺位责任人
-  const nextIndex = (task.currentRosterIndex + 1) % Math.max(1, task.rosters.length);
-  const nextRoster = task.rosters[nextIndex];
-
-  const isCurrentTarget = currentMember && currentRoster && currentMember.id === currentRoster.memberId;
-  const isLeader = currentMember?.role === 'LEADER';
-
-  const handleInitiatePoll = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    try {
-      const accepted = await confirm('发起清洁评议',
-        `确定「${task.title}」需要打扫了吗？半数室友赞成或舍长同意后，将由 ${currentRoster?.memberName || '当班人'} 负责。`,
-        '发起投票');
-      if (accepted) await startDirtyPoll(task.id, '感觉有点脏了，发起大家投票');
-    } catch (err) {
-      notify('发起失败', err instanceof Error ? err.message : '请重试');
-    } finally { setIsSubmitting(false); }
+  const { confirm } = useFeedback();
+  const [mode, setMode] = useState<'START' | 'COMPLETE' | 'DETAIL' | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const current = taskPerson(task), next = task.rosters[(task.currentRosterIndex + 1) % Math.max(1, task.rosters.length)];
+  const mine = current?.memberId === currentMember?.id;
+  const leader = currentMember?.role === 'LEADER';
+  const canComplete = mine || leader;
+  const poll = task.activePoll;
+  const myVote = poll?.votes.find(vote => vote.memberId === currentMember?.id);
+  const state = { CLEAN: ['目前整洁', c.positive], VOTING: ['投票中', c.warning], PENDING_CLEAN: ['待打扫', c.accent] }[task.status];
+  useEffect(() => {
+    if ((mode === 'START' && task.status !== 'CLEAN') || (mode === 'COMPLETE' && task.status !== 'PENDING_CLEAN')) {
+      setMode(null); setNote(''); setError('');
+    }
+  }, [task.status, mode]);
+  const open = (view: 'START' | 'COMPLETE' | 'DETAIL') => { setMode(view); setNote(''); setError(''); };
+  const close = async () => {
+    if (lock.current) return;
+    if (note.trim() && !await confirm('还没保存，要离开吗？', '这次填写的说明会被放弃。', '放弃修改')) return;
+    setMode(null); setNote(''); setError('');
   };
-
-  const handleMarkCleaned = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
+  const action = () => task.status === 'VOTING' ? onOpenPoll(task) : open(task.status === 'CLEAN' ? 'START' : 'COMPLETE');
+  const submit = async () => {
+    if (lock.current) return; lock.current = true; setBusy(true); setError('');
     try {
-      const accepted = await confirm('确认完成打扫',
-        `确认「${task.title}」已打扫干净？完成后将记录本次打扫，并轮到 ${nextRoster?.memberName || '下一位室友'}。`,
-        '确认完成');
-      if (accepted) await completeCleaning(task.id, '打扫完毕，已经恢复整洁');
-    } catch (err) {
-      notify('确认失败', err instanceof Error ? err.message : '请重试');
-    } finally { setIsSubmitting(false); }
+      if (mode === 'START') await startDirtyPoll(task.id, note.trim() || undefined);
+      else if (mode === 'COMPLETE') await completeCleaning(task.id, note.trim() || undefined);
+      setMode(null); setNote('');
+    } catch (err) { setError(err instanceof Error ? err.message : '操作失败，请重试；文字已保留。'); }
+    finally { lock.current = false; setBusy(false); }
   };
-
-  return (
-    <View
-      style={[
-        styles.card,
-        task.status === 'PENDING_CLEAN' && styles.cardPending,
-        task.status === 'VOTING' && styles.cardVoting,
-      ]}
-    >
-      {/* 头部：标题与状态标签 */}
-      <View style={styles.headerRow}>
-        <View style={styles.titleContainer}>
-          <Text style={styles.title}>{task.title}</Text>
-          {Boolean(task.description) && <Text style={styles.description}>{task.description}</Text>}
-        </View>
-
-        {task.status === 'CLEAN' && (
-          <View style={[styles.statusTag, styles.statusClean]}>
-            <Sparkles size={12} color="#16A34A" />
-            <Text style={styles.statusCleanText}>洁净良好</Text>
-          </View>
-        )}
-
-        {task.status === 'VOTING' && (
-          <View style={[styles.statusTag, styles.statusVoting]}>
-            <AlertCircle size={12} color="#D97706" />
-            <Text style={styles.statusVotingText}>评议投票中</Text>
-          </View>
-        )}
-
-        {task.status === 'PENDING_CLEAN' && (
-          <View style={[styles.statusTag, styles.statusPending]}>
-            <AlertCircle size={12} color="#DC2626" />
-            <Text style={styles.statusPendingText}>脏污待打扫</Text>
-          </View>
-        )}
-      </View>
-
-      {/* 当班人与排班流转信息 */}
-      <View style={styles.rosterSection}>
-        <View style={styles.rosterItem}>
-          <Text style={styles.rosterLabel}>本轮当班责任人</Text>
-          <View style={styles.personRow}>
-            <View
-              style={[
-                styles.avatarBadge,
-                { backgroundColor: currentRoster?.avatarColor || '#3B82F6' },
-              ]}
-            >
-              <Text style={styles.avatarLetter}>
-                {currentRoster?.memberName.charAt(0) || '?'}
-              </Text>
-            </View>
-            <Text style={styles.personName}>{currentRoster?.memberName || '暂未排班'}</Text>
-            {isCurrentTarget && (
-              <View style={styles.selfBadge}>
-                <Text style={styles.selfBadgeText}>👉 轮到你了</Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        <ArrowRight size={16} color="#CBD5E1" style={{ marginHorizontal: 8, marginTop: 16 }} />
-
-        <View style={styles.rosterItem}>
-          <Text style={styles.rosterLabel}>下一轮接班</Text>
-          <View style={styles.personRow}>
-            <View
-              style={[
-                styles.avatarBadgeSmall,
-                { backgroundColor: nextRoster?.avatarColor || '#94A3B8' },
-              ]}
-            >
-              <Text style={styles.avatarLetterSmall}>
-                {nextRoster?.memberName.charAt(0) || '?'}
-              </Text>
-            </View>
-            <Text style={styles.personNameSecondary}>{nextRoster?.memberName || '无'}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* 底部信息与动作按钮 */}
-      <View style={styles.actionRow}>
-        {task.status === 'CLEAN' && (
-          <TouchableOpacity
-            style={styles.pollButton}
-            onPress={handleInitiatePoll}
-            accessibilityRole="button"
-            disabled={isSubmitting}
-            activeOpacity={0.8}
-          >
-            <AlertCircle size={16} color="#475569" />
-            <Text style={styles.pollButtonText}>我感觉脏脏的 (发起投票)</Text>
-          </TouchableOpacity>
-        )}
-
-        {task.status === 'VOTING' && (
-          <TouchableOpacity
-            style={styles.viewVoteButton}
-            onPress={() => onOpenPoll(task)}
-            accessibilityRole="button"
-            activeOpacity={0.8}
-          >
-            <Clock size={16} color="#B45309" />
-            <Text style={styles.viewVoteButtonText}>
-              查看投票进度 ({task.activePoll?.agreeCount ?? 1}/{task.activePoll?.threshold ?? 2})
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        {task.status === 'PENDING_CLEAN' && (
-          <View style={styles.pendingActionWrap}>
-            {isCurrentTarget || isLeader ? (
-              <TouchableOpacity
-                style={styles.completeBtn}
-                onPress={handleMarkCleaned}
-                accessibilityRole="button"
-                disabled={isSubmitting}
-                activeOpacity={0.8}
-              >
-                <CheckCircle2 size={18} color="#FFFFFF" />
-                <Text style={styles.completeBtnText}>我已打扫完毕，恢复洁净</Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.waitingNotice}>
-                <UserCheck size={16} color="#DC2626" />
-                <Text style={styles.waitingText}>
-                  正在催促 <Text style={{ fontWeight: 'bold' }}>{currentRoster?.memberName}</Text>{' '}
-                  进行打扫
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-      </View>
+  const last = task.lastCleanedAt ? `${new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(new Date(task.lastCleanedAt))} · ${task.lastCleanedByName || '室友'} 已打扫` : '完成第一轮后，这里会留下记录';
+  const buttonLabel = task.status === 'CLEAN' ? '发起投票' : task.status === 'VOTING' ? myVote ? '查看投票' : featured ? '去投一票' : '参与投票' : canComplete ? featured && mine ? '我打扫好了' : leader && !mine ? '代确认完成' : '确认完成' : '查看进展';
+  const Queue = () => <View style={s.queue}><View style={s.person}><Text style={s.small}>当班</Text><Avatar name={current?.memberName || '—'} color={current?.avatarColor} size={27} /><Text style={s.personName}>{current?.memberName || '暂未排班'}</Text></View><ArrowRight size={14} color={c.muted} accessible={false} /><View style={s.person}><Text style={s.small}>下一位</Text><Avatar name={next?.memberName || '—'} color={next?.avatarColor} size={27} /><Text style={s.personName}>{next?.memberName || '暂未排班'}</Text></View></View>;
+  return <>
+    <View style={featured ? s.feature : s.card}>
+      {featured ? <>
+        <View style={s.heading}><Text style={s.small}>{task.status === 'VOTING' ? myVote ? '等待室友的意见' : '听听你的意见' : mine ? '待你完成' : '本轮清洁'}</Text><Text style={s.small}>{task.status === 'VOTING' ? `还需 ${Math.max(0, (poll?.threshold || 1) - (poll?.agreeCount || 0))} 票通过` : '一起照顾这间寝室'}</Text></View>
+        <Text style={serif(27)} accessibilityRole="header">{task.title}{task.status === 'VOTING' ? '，需要打扫吗？' : mine ? '，轮到你了' : `，${current?.memberName || '室友'}当班`}</Text>
+        <Text style={[s.description, { marginTop: 10 }]}>{task.status === 'VOTING' ? `${poll?.initiatorName || '室友'} 邀请你一起确认。半数赞成或舍长同意后生效。` : mine ? '室友已确认需要打扫，收拾好后记一下。' : '完成后会自动交给下一位，公平轮着来。'}</Text>
+        <View style={s.featureQueue}><Queue /></View><View style={s.featureFooter}><Text style={[s.small, { flex: 1, maxWidth: '48%' }]}>{task.status === 'VOTING' ? `${poll?.agreeCount ?? 0} / ${poll?.threshold ?? 1} 票赞成` : '确认后留下记录，轮值自动往后一步。'}</Text><Button label={buttonLabel} onPress={action} icon={<ArrowRight size={16} color="#FFF" />} /></View>
+      </> : <>
+        <View style={s.heading}><Text style={serif(20)} accessibilityRole="header">{task.title}</Text><Text style={{ fontSize: 11, color: state[1], flexShrink: 0 }}>· {state[0]}</Text></View>
+        {Boolean(task.description) && <Text style={s.description}>{task.description}</Text>}
+        {task.status === 'VOTING' && poll && <View style={s.meter} accessibilityRole="progressbar" accessibilityLabel="赞成票进度" accessibilityValue={{ min: 0, max: poll.threshold, now: poll.agreeCount }}><Text style={s.small}>{poll.agreeCount} 人认为需要打扫 · {poll.threshold} 票通过</Text><View style={s.track}><View style={[s.fill, { width: `${Math.min(1, poll.agreeCount / Math.max(1, poll.threshold)) * 100}%` }]} /></View></View>}
+        <View style={s.taskActions}><View style={s.person}><Avatar name={current?.memberName || '—'} color={current?.avatarColor} size={29} /><View><Text style={s.personName}>{current?.memberName || '暂未排班'} 当班{mine ? ' · 你' : ''}</Text><Text style={s.small}>下一位 {next?.memberName || '—'}</Text></View></View><Button label={buttonLabel} variant="secondary" onPress={action} icon={<ArrowRight size={14} color={c.ink} />} /></View>
+        <View style={s.heading}><Text style={[s.small, { flex: 1 }]}>{task.status === 'VOTING' ? myVote ? `你已选择${myVote.decision === 'AGREE' ? '需要打扫' : '暂时不用'}` : `${poll?.initiatorName || '室友'} 发起了投票` : last}</Text><Button label="轮值详情" variant="text" onPress={() => open('DETAIL')} icon={<ChevronRight size={13} color={c.muted} />} /></View>
+      </>}
     </View>
-  );
+    <Sheet visible={Boolean(mode)} title={mode === 'START' ? `${task.title}，需要打扫吗？` : mode === 'COMPLETE' ? canComplete ? '收拾好了，确认一下' : '这一轮，等室友完成' : task.title} onClose={close}
+      footer={mode === 'START' || mode === 'COMPLETE' && canComplete ? <Button label={mode === 'START' ? leader ? '确认需要打扫' : '发起投票' : mine ? '确认打扫完成' : '代确认完成'} loading={busy} onPress={submit} icon={mode === 'COMPLETE' ? <Check size={17} color="#FFF" /> : undefined} /> : undefined}>
+      <Text style={ui.meta}>{task.description || '大家一起照顾这个区域。'}</Text><View style={s.detailPerson}><Avatar name={current?.memberName || '—'} color={current?.avatarColor} /><View style={{ flex: 1 }}><Text>{current?.memberName || '暂未排班'}</Text><Text style={s.small}>{mode === 'START' ? '通过后由这位室友负责' : '本轮当班'}</Text></View><Text style={s.small}>{state[0]}</Text></View><Queue />
+      {(mode === 'START' || mode === 'COMPLETE' && canComplete) && <View style={{ marginTop: 24 }}><Text style={ui.label}>{mode === 'START' ? '哪里需要收拾？' : '留句话'} <Text style={ui.meta}>选填</Text></Text><TextInput accessibilityLabel={mode === 'START' ? '打扫原因' : '完成备注'} value={note} onChangeText={setNote} editable={!busy} multiline maxLength={500} style={[ui.input, { minHeight: 94, textAlignVertical: 'top' }]} placeholder={mode === 'START' ? '比如：地面有积水，想请大家确认一下…' : '比如：地漏也顺手清理了…'} placeholderTextColor={c.muted} />
+        <Text style={[ui.meta, { marginTop: 14 }]}>{mode === 'START' ? leader ? '你是舍长，确认后会直接进入待打扫。' : '发起后自动记下你的一票赞成，24 小时未通过则结束。' : `本次记录归${mine ? '你' : current?.memberName || '当班人'}${leader && !mine ? '，并注明舍长代确认' : ''}，完成后轮到 ${next?.memberName || '下一位室友'}。`}</Text>
+      </View>}
+      {mode === 'COMPLETE' && !canComplete && <Text style={[ui.meta, { marginTop: 22 }]}>仅当班室友或舍长可确认完成。完成后记录会归实际当班人。</Text>}
+      {mode === 'DETAIL' && <View style={{ marginTop: 24 }}>{task.rosters.map((item, index) => <View key={item.id} style={s.detailRow}><Avatar name={item.memberName} color={item.avatarColor} /><Text style={{ flex: 1 }}>{item.memberName}</Text><Text style={s.small}>{index === task.currentRosterIndex ? '本轮当班' : `顺位 ${index + 1}`}</Text></View>)}<Text style={[ui.meta, { marginTop: 20 }]}>{last}</Text><Text style={[ui.meta, { marginTop: 10 }]}>当班表示下次轮到谁，确认需要打扫后才开始本轮。</Text></View>}
+      {Boolean(error) && <Text accessibilityLiveRegion="polite" style={{ color: c.danger, fontSize: 13, lineHeight: 22, marginTop: 16 }}>{error}</Text>}
+    </Sheet>
+  </>;
 };
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  cardVoting: {
-    borderColor: '#FDE68A',
-    backgroundColor: '#FFFDF5',
-  },
-  cardPending: {
-    borderColor: '#FCA5A5',
-    backgroundColor: '#FEF2F2',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  titleContainer: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  description: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 3,
-  },
-  statusTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 4,
-  },
-  statusClean: {
-    backgroundColor: '#DCFCE7',
-  },
-  statusCleanText: {
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statusVoting: {
-    backgroundColor: '#FEF3C7',
-  },
-  statusVotingText: {
-    color: '#B45309',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statusPending: {
-    backgroundColor: '#FEE2E2',
-  },
-  statusPendingText: {
-    color: '#B91C1C',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  rosterSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 14,
-  },
-  rosterItem: {
-    flex: 1,
-  },
-  rosterLabel: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginBottom: 6,
-    fontWeight: '500',
-  },
-  personRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatarBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  avatarLetter: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  personName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  avatarBadgeSmall: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 6,
-  },
-  avatarLetterSmall: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-  personNameSecondary: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#64748B',
-  },
-  selfBadge: {
-    backgroundColor: '#EF4444',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginLeft: 6,
-  },
-  selfBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  actionRow: {
-    marginTop: 4,
-  },
-  pollButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-  },
-  pollButtonText: {
-    color: '#334155',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  viewVoteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FEF3C7',
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-  },
-  viewVoteButtonText: {
-    color: '#92400E',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  pendingActionWrap: {
-    width: '100%',
-  },
-  completeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#16A34A',
-    paddingVertical: 11,
-    borderRadius: 10,
-    gap: 8,
-  },
-  completeBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-  waitingNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FEE2E2',
-    paddingVertical: 9,
-    borderRadius: 10,
-    gap: 6,
-  },
-  waitingText: {
-    color: '#991B1B',
-    fontSize: 12,
-  },
+const s = StyleSheet.create({
+  feature: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 14, padding: 22 }, card: { paddingTop: 22, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: c.line },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }, small: { color: c.muted, fontSize: 11, lineHeight: 20 }, description: { color: c.muted, fontSize: 12, lineHeight: 22 },
+  queue: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }, person: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 }, personName: { fontSize: 12, color: c.ink, flexShrink: 1 },
+  featureQueue: { borderTopWidth: 1, borderTopColor: c.line, marginTop: 20, paddingTop: 16 }, featureFooter: { flexDirection: 'row', alignItems: 'center', gap: 16, justifyContent: 'space-between', marginTop: 20 },
+  taskActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 16 }, meter: { marginTop: 12 }, track: { height: 3, backgroundColor: c.line, marginTop: 8 }, fill: { height: '100%', backgroundColor: c.accent },
+  detailPerson: { backgroundColor: c.tonal, borderRadius: 10, padding: 16, marginVertical: 22, flexDirection: 'row', alignItems: 'center', gap: 12 }, detailRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: c.line },
 });

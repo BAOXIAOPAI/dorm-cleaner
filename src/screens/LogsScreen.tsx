@@ -1,234 +1,105 @@
-// ==============================================================================
-// 宿舍清洁管理系统 (DormCleaner) - 清洁履约存证与历史 (LogsScreen)
-// ==============================================================================
-
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Check, ChevronDown } from 'lucide-react-native';
 import { useDorm } from '../context/DormContext';
-import { HeaderBar } from '../components/HeaderBar';
-import { CheckCircle2, History, Award, Calendar } from 'lucide-react-native';
+import { Avatar, Button, PageHeading, Sheet, Text } from '../ui';
+import { colors, serif } from '../ui/theme';
+import { CleaningLog } from '../types';
+
+const dateOf = (value: string) => {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+};
+const formatDay = (value: string) => {
+  const date = dateOf(value);
+  return date ? new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(date) : '日期待更新';
+};
+const formatTime = (value: string) => {
+  const date = dateOf(value);
+  return date ? new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(date) : '—';
+};
 
 export const LogsScreen: React.FC = () => {
-  const { logs, refreshData, isLoading, members } = useDorm();
+  const { logs, currentMember, tasks, members, refreshData, isLoading } = useDorm();
+  const wide = useWindowDimensions().width >= 960;
+  const [scope, setScope] = useState<'ALL' | 'MINE'>('ALL');
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const projects = useMemo(() => {
+    const map = new Map(tasks.map((task) => [task.id, task.title]));
+    logs.forEach((log) => { if (!map.has(log.taskId)) map.set(log.taskId, log.taskTitle); });
+    return [...map].map(([id, title]) => ({ id, title }));
+  }, [tasks, logs]);
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const weekLogs = logs.filter((log) => { const date = dateOf(log.cleanedAt); return date && date.getTime() >= cutoff && date.getTime() <= Date.now(); });
+  const myWeekCount = weekLogs.filter((log) => log.memberId === currentMember?.id).length;
+  const visibleLogs = useMemo(() => logs
+    .filter((log) => (scope === 'ALL' || log.memberId === currentMember?.id) && (!projectId || log.taskId === projectId))
+    .slice().sort((a, b) => (dateOf(b.cleanedAt)?.getTime() || 0) - (dateOf(a.cleanedAt)?.getTime() || 0)), [logs, scope, currentMember?.id, projectId]);
+  const groups = useMemo(() => {
+    const map = new Map<string, CleaningLog[]>();
+    visibleLogs.forEach((log) => {
+      const key = formatDay(log.cleanedAt);
+      map.set(key, [...(map.get(key) || []), log]);
+    });
+    return [...map];
+  }, [visibleLogs]);
+  const projectTitle = projects.find((project) => project.id === projectId)?.title || '全部项目';
 
-  // 简易格式化时间
-  const formatTime = (isoString: string) => {
-    try {
-      const d = new Date(isoString);
-      return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours().toString().padStart(2, '0')}:${d
-        .getMinutes()
-        .toString()
-        .padStart(2, '0')}`;
-    } catch {
-      return isoString;
-    }
-  };
-
-  return (
-    <View style={styles.container}>
-      <HeaderBar />
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={refreshData} colors={['#2563EB']} />
-        }
-      >
-        {/* 顶部荣誉统计卡 */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryIconWrap}>
-            <Award size={24} color="#D97706" />
+  return <View style={styles.page}>
+    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refreshData} colors={[colors.accent]} tintColor={colors.accent} />}>
+      <PageHeading title="每一点付出，都记得" subtitle="打扫记录归实际当班人，舍长代确认也会注明。" />
+      <View style={styles.summary}><View style={styles.stats}><View style={styles.stat}><Text style={styles.number}>{weekLogs.length}<Text style={styles.unit}> 次</Text></Text><Text style={styles.meta}>近 7 天 · 一起完成</Text></View><View style={styles.stat}><Text style={styles.number}>{myWeekCount}<Text style={styles.unit}> 次</Text></Text><Text style={styles.meta}>近 7 天 · 你的付出</Text></View></View><Text style={styles.summaryNote}>小事不大，每一次都让这里更舒服一点。</Text></View>
+      <View style={[styles.columns, wide && styles.wideColumns]}>
+        <View style={styles.mainColumn}>
+          <View style={styles.toolbar}>
+            <View style={styles.tabs}>
+              {(['ALL', 'MINE'] as const).map((value) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: scope === value }} onPress={() => setScope(value)} style={({ pressed }) => [styles.tab, scope === value && styles.tabActive, pressed && styles.pressed]}><Text style={[styles.tabText, scope === value && styles.activeText]}>{value === 'ALL' ? '全部记录' : '我的记录'}</Text></Pressable>)}
+            </View>
+            <Button label={projectTitle} variant="secondary" icon={<ChevronDown size={15} color={colors.ink} />} style={styles.projectButton} onPress={() => setFilterOpen(true)} />
           </View>
-          <View style={styles.summaryTextWrap}>
-            <Text style={styles.summaryTitle}>宿舍卫生履约档案</Text>
-            <Text style={styles.summarySub}>
-              累计完成打扫 {logs.length} 次 • 轮流守信，寝室常新
-            </Text>
-          </View>
+          <Text accessibilityLiveRegion="polite" style={styles.resultCount}>{scope === 'MINE' ? '你的' : '全部'}打扫记录 · 共 {visibleLogs.length} 次{projectId ? ` · ${projectTitle}` : ''}</Text>
+          {!visibleLogs.length ? <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>{logs.length ? '这个筛选下，还没有记录' : '这里还没有打扫记录'}</Text>
+            <Text style={styles.emptyCopy}>{logs.length ? '可以切回全部记录，看看室友完成的小事。' : '完成一轮清洁后，记录会出现在这里。'}</Text>
+            {Boolean(logs.length) && <Button label="查看全部记录" variant="secondary" onPress={() => { setScope('ALL'); setProjectId(null); }} />}
+          </View> : groups.map(([day, items]) => <View key={day} style={styles.daySection}>
+            <Text accessibilityRole="header" style={styles.dayHeading}>{day}</Text>
+            {items.map((log) => {
+              const member = members.find((item) => item.id === log.memberId);
+              return <View key={log.id} style={styles.record}>
+                <Avatar name={log.memberName} color={member?.avatarColor} size={34} />
+                <View style={styles.recordMain}><Text style={styles.taskTitle}>{log.taskTitle}</Text><Text style={styles.recordCopy}>{log.memberName} 完成了本轮打扫</Text>{Boolean(log.note) && <Text style={styles.recordNote}>{log.note}</Text>}</View>
+                <View style={styles.recordTime}><Text style={styles.time}>{formatTime(log.cleanedAt)}</Text><Text style={styles.completed}>已完成</Text></View>
+              </View>;
+            })}
+          </View>)}
         </View>
-
-        <View style={styles.sectionHeader}>
-          <History size={16} color="#64748B" />
-          <Text style={styles.sectionTitle}>最近清洁打卡记录</Text>
-        </View>
-
-        {logs.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Calendar size={36} color="#CBD5E1" />
-            <Text style={styles.emptyTitle}>暂无历史打扫记录</Text>
-            <Text style={styles.emptySub}>打扫完成后点击“确认打扫”，记录将在此存证。</Text>
+        <View style={[styles.aside, wide && styles.wideAside]}>
+          <View style={styles.roomPanel}><Text style={styles.panelTitle}>近 7 天，大家的小事</Text>
+            {members.map((member) => <View key={member.id} style={styles.memberRow}><Avatar name={member.name} color={member.avatarColor} size={30} /><Text style={styles.memberName}>{member.name}</Text><Text style={styles.memberCount}>{weekLogs.filter((log) => log.memberId === member.id).length}<Text style={styles.unit}> 次</Text></Text></View>)}
+            {!members.length && <Text style={styles.meta}>室友信息暂未载入，可下拉刷新。</Text>}
+            <Text style={styles.panelNote}>每一次打扫，都让合住更舒服。</Text>
           </View>
-        ) : (
-          logs.map((log) => {
-            const member = members.find((m) => m.name === log.memberName);
-            return (
-              <View key={log.id} style={styles.logCard}>
-                <View style={styles.logLeft}>
-                  <View style={styles.checkIcon}>
-                    <CheckCircle2 size={18} color="#16A34A" />
-                  </View>
-                </View>
-
-                <View style={styles.logMain}>
-                  <View style={styles.logHeader}>
-                    <Text style={styles.logTaskTitle}>{log.taskTitle}</Text>
-                    <Text style={styles.logTime}>{formatTime(log.cleanedAt)}</Text>
-                  </View>
-
-                  <View style={styles.cleanerRow}>
-                    <View
-                      style={[
-                        styles.cleanerDot,
-                        { backgroundColor: member?.avatarColor || '#3B82F6' },
-                      ]}
-                    />
-                    <Text style={styles.cleanerName}>{log.memberName} 打扫完成</Text>
-                  </View>
-
-                  {Boolean(log.note) && <Text style={styles.logNote}>“{log.note}”</Text>}
-                </View>
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
-    </View>
-  );
+          <View style={styles.explanation}><Text style={styles.explanationTitle}>记录的是谁？</Text><Text style={styles.explanationCopy}>记录留给本轮实际当班人。舍长代确认时，也会注明是谁帮忙确认。</Text></View>
+        </View>
+      </View>
+    </ScrollView>
+    <Sheet visible={filterOpen} title="按清洁项目查看" onClose={() => setFilterOpen(false)}>
+      {[{ id: null, title: '全部项目' }, ...projects].map((project) => <Pressable key={project.id || 'all-projects'} accessibilityRole="radio" accessibilityState={{ checked: projectId === project.id }} onPress={() => { setProjectId(project.id); setFilterOpen(false); }} style={({ pressed }) => [styles.projectOption, pressed && styles.pressed]}><Text style={styles.projectName}>{project.title}</Text>{projectId === project.id && <Check size={18} color={colors.accent} />}</Pressable>)}
+    </Sheet>
+  </View>;
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  summaryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFBEB',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    marginBottom: 16,
-  },
-  summaryIconWrap: {
-    backgroundColor: '#FEF3C7',
-    padding: 10,
-    borderRadius: 12,
-    marginRight: 12,
-  },
-  summaryTextWrap: {
-    flex: 1,
-  },
-  summaryTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#92400E',
-  },
-  summarySub: {
-    fontSize: 12,
-    color: '#B45309',
-    marginTop: 2,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  emptyBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#475569',
-    marginTop: 10,
-  },
-  emptySub: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 4,
-  },
-  logCard: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  logLeft: {
-    marginRight: 12,
-    paddingTop: 2,
-  },
-  checkIcon: {
-    backgroundColor: '#DCFCE7',
-    borderRadius: 14,
-    padding: 4,
-  },
-  logMain: {
-    flex: 1,
-  },
-  logHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  logTaskTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  logTime: {
-    fontSize: 11,
-    color: '#94A3B8',
-  },
-  cleanerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  cleanerDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 6,
-  },
-  cleanerName: {
-    fontSize: 13,
-    color: '#334155',
-    fontWeight: '500',
-  },
-  logNote: {
-    fontSize: 12,
-    color: '#64748B',
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginTop: 6,
-    fontStyle: 'italic',
-  },
+  page: { flex: 1, backgroundColor: colors.paper }, content: { width: '100%', maxWidth: 1240, alignSelf: 'center', padding: 22, paddingTop: 24, paddingBottom: 40 },
+  summary: { padding: 20, backgroundColor: colors.tonal, borderRadius: 8, marginTop: 24, marginBottom: 30 }, stats: { flexDirection: 'row', gap: 30 }, stat: { flex: 1, minWidth: 0 }, number: { fontSize: 28, color: colors.ink, lineHeight: 40, fontVariant: ['tabular-nums'] }, unit: { fontSize: 12, color: colors.muted }, meta: { fontSize: 12, lineHeight: 21, color: colors.muted }, summaryNote: { color: colors.muted, fontSize: 12, lineHeight: 21, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  columns: { gap: 30 }, wideColumns: { flexDirection: 'row', gap: 54, alignItems: 'flex-start' }, mainColumn: { flex: 1, minWidth: 0 }, aside: { width: '100%' }, wideAside: { width: 280 },
+  toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 20 }, tabs: { flexDirection: 'row', gap: 18, flexShrink: 0 }, tab: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 1, borderBottomColor: 'transparent' }, tabActive: { borderBottomColor: colors.ink }, tabText: { fontSize: 12, color: colors.muted }, activeText: { color: colors.ink }, pressed: { backgroundColor: colors.tonal }, projectButton: { maxWidth: '100%', flexShrink: 1 },
+  resultCount: { color: colors.muted, fontSize: 12, lineHeight: 21, marginBottom: 20 }, daySection: { marginBottom: 28 }, dayHeading: { fontSize: 12, lineHeight: 22, color: colors.muted, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  record: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 20, borderBottomWidth: 1, borderBottomColor: colors.line }, recordMain: { flex: 1, minWidth: 0 }, taskTitle: { ...serif(18), marginBottom: 4 }, recordCopy: { fontSize: 12, lineHeight: 21, color: colors.muted }, recordNote: { fontSize: 12, lineHeight: 22, color: colors.muted, marginTop: 8 }, recordTime: { alignItems: 'flex-end', minWidth: 40, gap: 5, paddingTop: 3 }, time: { fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }, completed: { fontSize: 11, color: colors.muted },
+  empty: { backgroundColor: colors.tonal, padding: 24, borderRadius: 10, gap: 16, marginBottom: 16 }, emptyTitle: { ...serif(21) }, emptyCopy: { color: colors.muted, fontSize: 13, lineHeight: 23 },
+  roomPanel: { backgroundColor: colors.tonal, borderRadius: 10, padding: 22 }, panelTitle: { ...serif(22), marginBottom: 20 }, memberRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56 }, memberName: { flex: 1, minWidth: 0, fontSize: 13, color: colors.ink, lineHeight: 22 }, memberCount: { fontSize: 15, color: colors.ink, fontVariant: ['tabular-nums'] }, panelNote: { fontSize: 12, lineHeight: 22, color: colors.muted, marginTop: 16 },
+  explanation: { marginTop: 24 }, explanationTitle: { ...serif(22), marginBottom: 12 }, explanationCopy: { fontSize: 12, lineHeight: 24, color: colors.muted },
+  projectOption: { flexDirection: 'row', gap: 16, alignItems: 'center', minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 12, paddingHorizontal: 2 }, projectName: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 14, lineHeight: 23 },
 });

@@ -1,78 +1,102 @@
-// ==============================================================================
-// 宿舍清洁管理系统 (DormCleaner) - 登录/入舍页面 (JoinDormScreen)
-// ==============================================================================
-
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
+  AccessibilityInfo,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
 } from 'react-native';
+import { ArrowRight } from 'lucide-react-native';
 import { useDorm } from '../context/DormContext';
 import { useFeedback } from '../components/FeedbackProvider';
-import { Sparkles, Home, Shield, LogIn } from 'lucide-react-native';
+import { Brand, Button, Text } from '../ui';
+import { colors, fonts, serif } from '../ui/theme';
+
+type Mode = 'JOIN' | 'CREATE';
+type FieldErrors = { room?: string; name?: string; pin?: string };
 
 export const JoinDormScreen: React.FC = () => {
   const { joinOrCreateDorm, isLoading, isMockMode, error, retryStartup } = useDorm();
   const { notify } = useFeedback();
-
-  const [mode, setMode] = useState<'JOIN' | 'CREATE'>('JOIN');
-
-  // 加入寝室表单
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const [mode, setMode] = useState<Mode>('JOIN');
   const [joinCode, setJoinCode] = useState('');
   const [memberName, setMemberName] = useState('');
   const [pinCode, setPinCode] = useState('');
-
-  // 创建寝室表单
   const [dormName, setDormName] = useState('');
   const [leaderName, setLeaderName] = useState('');
   const [leaderPin, setLeaderPin] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [requestError, setRequestError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
+  const roomRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInput>(null);
+  const pinRef = useRef<TextInput>(null);
+  const busy = isLoading || submitting;
+  const creating = mode === 'CREATE';
 
-  const handleAction = async () => {
-    if (isLoading) return;
+  const updateField = (field: keyof FieldErrors, value: string) => {
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+    setRequestError('');
+    if (field === 'room') (creating ? setDormName : setJoinCode)(value);
+    if (field === 'name') (creating ? setLeaderName : setMemberName)(value);
+    if (field === 'pin') (creating ? setLeaderPin : setPinCode)(value);
+  };
+
+  const enterDorm = async (params: Parameters<typeof joinOrCreateDorm>[0]) => {
+    if (isLoading || submitLock.current) return;
+    submitLock.current = true;
+    setSubmitting(true);
+    setRequestError('');
     try {
-      const selectedPin = mode === 'JOIN' ? pinCode.trim() : leaderPin.trim();
-      if (!/^\d{4,6}$/.test(selectedPin)) { notify('请检查 PIN', '请设置或输入 4–6 位数字 PIN'); return; }
-      if (mode === 'JOIN') {
-        if (!joinCode.trim()) {
-          notify('提示', '请输入宿舍邀请码');
-          return;
-        }
-        if (!memberName.trim()) {
-          notify('提示', '请输入您的昵称（如：小李）');
-          return;
-        }
-        await joinOrCreateDorm({
-          dormCode: joinCode.trim(),
-          memberName: memberName.trim(),
-          pinCode: pinCode.trim(),
-          isCreating: false,
-        });
-      } else {
-        if (!dormName.trim()) {
-          notify('提示', '请输入宿舍名称');
-          return;
-        }
-        if (!leaderName.trim()) {
-          notify('提示', '请输入舍长您的昵称');
-          return;
-        }
-        await joinOrCreateDorm({
-          dormName: dormName.trim(),
-          dormCode: '', // 自动生成
-          memberName: leaderName.trim(),
-          pinCode: leaderPin.trim(),
-          isCreating: true,
-        });
-      }
-    } catch (err: any) {
-      notify('操作失败', err.message || '未知错误');
+      await joinOrCreateDorm(params);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '暂时无法进入宿舍，请稍后重试。';
+      setRequestError(message);
+      AccessibilityInfo.announceForAccessibility(message);
+    } finally {
+      submitLock.current = false;
+      setSubmitting(false);
     }
+  };
+
+  const handleAction = () => {
+    if (busy || submitLock.current) return;
+    const room = (creating ? dormName : joinCode).trim();
+    const name = (creating ? leaderName : memberName).trim();
+    const pin = (creating ? leaderPin : pinCode).trim();
+    const nextErrors: FieldErrors = {};
+    if (!room) nextErrors.room = creating ? '给这间宿舍起个名字吧。' : '填写室友给你的邀请码。';
+    if (!name) nextErrors.name = '填写一个室友认识的昵称。';
+    if (!/^\d{4,6}$/.test(pin)) nextErrors.pin = 'PIN 需要 4–6 位数字。';
+    setFieldErrors(nextErrors);
+    setRequestError('');
+    if (nextErrors.room || nextErrors.name || nextErrors.pin) {
+      const firstError = nextErrors.room || nextErrors.name || nextErrors.pin;
+      AccessibilityInfo.announceForAccessibility(firstError!);
+      (nextErrors.room ? roomRef : nextErrors.name ? nameRef : pinRef).current?.focus();
+      return;
+    }
+    void enterDorm({
+      dormName: creating ? room : undefined,
+      dormCode: creating ? '' : room,
+      memberName: name,
+      pinCode: pin,
+      isCreating: creating,
+    });
+  };
+
+  const changeMode = (next: Mode) => {
+    if (busy || submitLock.current) return;
+    setMode(next);
+    setFieldErrors({});
+    setRequestError('');
   };
 
   return (
@@ -80,145 +104,160 @@ export const JoinDormScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.container}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {error && <TouchableOpacity accessibilityRole="button" onPress={retryStartup} style={styles.errorBox}>
-          <Text style={styles.errorText}>{error} · 点击重试恢复</Text>
-        </TouchableOpacity>}
-        {/* 顶部品牌 */}
-        <View style={styles.brandBox}>
-          <View style={styles.logoCircle}>
-            <Sparkles size={36} color="#FFFFFF" />
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, wide && styles.scrollContentWide]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <View style={styles.brand}><Brand /></View>
+        <View style={[styles.layout, wide && styles.layoutWide]}>
+          {wide && <View style={styles.story}>
+            <Text style={styles.storyTitle} accessibilityRole="header">{'一间寝室，\n一起照顾。'}</Text>
+            <Text style={styles.storyCopy}>不用每天排表，也不用一个人操心。{ '\n' }脏了投一票，干净了换下一位。</Text>
+            <View style={styles.storyRule} />
+            <Text style={styles.storyFoot}>合住 · 宿舍清洁协作</Text>
+          </View>}
+
+          <View style={[styles.form, wide && styles.formWide]}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {creating ? '有间寝室，一起开始' : '回到你的寝室'}
+            </Text>
+            <Text style={styles.subtitle}>
+              {creating ? '建立清洁轮值，让室友一起分担。' : '输入邀请码和昵称，新室友加入，老室友登录。'}
+            </Text>
+
+            {Boolean(error) && <View style={styles.startupError}>
+              <Text style={styles.startupErrorText} accessibilityLiveRegion="polite">{error}</Text>
+              <Button label="重试恢复" variant="text" disabled={busy} onPress={async () => {
+                try { await retryStartup(); }
+                catch (err) { notify('恢复失败', err instanceof Error ? err.message : '请稍后重试。'); }
+              }} />
+            </View>}
+
+            <View style={styles.tabs}>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: !creating, disabled: busy }}
+                disabled={busy}
+                onPress={() => changeMode('JOIN')}
+                style={({ pressed }) => [styles.tab, !creating && styles.activeTab, pressed && styles.pressed]}
+              >
+                <Text style={[styles.tabLabel, !creating && styles.activeTabLabel]}>加入宿舍</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: creating, disabled: busy }}
+                disabled={busy}
+                onPress={() => changeMode('CREATE')}
+                style={({ pressed }) => [styles.tab, creating && styles.activeTab, pressed && styles.pressed]}
+              >
+                <Text style={[styles.tabLabel, creating && styles.activeTabLabel]}>创建宿舍</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.label} nativeID="entry-room-label">{creating ? '宿舍名称' : '宿舍邀请码'}</Text>
+              <TextInput
+                ref={roomRef}
+                nativeID="entry-room"
+                accessibilityLabel={creating ? '宿舍名称' : '宿舍邀请码'}
+                accessibilityHint={fieldErrors.room}
+                style={[styles.input, Boolean(fieldErrors.room) && styles.inputError]}
+                placeholder={creating ? '例如：我们 602…' : '例如：60201…'}
+                placeholderTextColor={colors.muted}
+                value={creating ? dormName : joinCode}
+                onChangeText={(value) => updateField('room', value)}
+                maxLength={creating ? 100 : 16}
+                autoCorrect={false}
+                autoCapitalize={creating ? 'none' : 'characters'}
+                autoComplete="off"
+                editable={!busy}
+                returnKeyType="next"
+                onSubmitEditing={() => nameRef.current?.focus()}
+                blurOnSubmit={false}
+              />
+              {fieldErrors.room && <Text style={styles.fieldError} accessibilityLiveRegion="polite">{fieldErrors.room}</Text>}
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.label} nativeID="entry-name-label">你的昵称</Text>
+              <TextInput
+                ref={nameRef}
+                nativeID="entry-name"
+                accessibilityLabel="你的昵称"
+                accessibilityHint={fieldErrors.name}
+                style={[styles.input, Boolean(fieldErrors.name) && styles.inputError]}
+                placeholder="室友认识的名字…"
+                placeholderTextColor={colors.muted}
+                value={creating ? leaderName : memberName}
+                onChangeText={(value) => updateField('name', value)}
+                maxLength={50}
+                autoCorrect={false}
+                autoCapitalize="none"
+                autoComplete="username"
+                editable={!busy}
+                returnKeyType="next"
+                onSubmitEditing={() => pinRef.current?.focus()}
+                blurOnSubmit={false}
+              />
+              {fieldErrors.name && <Text style={styles.fieldError} accessibilityLiveRegion="polite">{fieldErrors.name}</Text>}
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.label} nativeID="entry-pin-label">{creating ? '设置 PIN' : '你的 PIN'}</Text>
+              <TextInput
+                ref={pinRef}
+                nativeID="entry-pin"
+                accessibilityLabel={creating ? '设置 PIN' : '你的 PIN'}
+                accessibilityHint={fieldErrors.pin || '4–6 位数字，首次设置后，再次进入请使用相同 PIN。'}
+                style={[styles.input, Boolean(fieldErrors.pin) && styles.inputError]}
+                placeholder="4–6 位数字…"
+                placeholderTextColor={colors.muted}
+                value={creating ? leaderPin : pinCode}
+                onChangeText={(value) => updateField('pin', value)}
+                secureTextEntry
+                keyboardType="numeric"
+                inputMode="numeric"
+                maxLength={6}
+                autoComplete={creating ? 'new-password' : 'current-password'}
+                textContentType={creating ? 'newPassword' : 'password'}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!busy}
+                returnKeyType="done"
+                onSubmitEditing={handleAction}
+              />
+              <Text style={styles.hint}>首次设置后，再次进入请使用相同的昵称与 PIN。</Text>
+              {fieldErrors.pin && <Text style={styles.fieldError} accessibilityLiveRegion="polite">{fieldErrors.pin}</Text>}
+            </View>
+
+            {Boolean(requestError) && <View style={styles.requestError}>
+              <Text style={styles.fieldError} accessibilityLiveRegion="polite">{requestError}</Text>
+              <Text style={styles.hint}>填写的内容已保留，检查后可以重试。</Text>
+            </View>}
+
+            <Button
+              label={creating ? '创建宿舍' : '进入宿舍'}
+              onPress={handleAction}
+              loading={submitting}
+              disabled={busy}
+              icon={<ArrowRight size={17} color={colors.surface} />}
+              style={styles.submit}
+            />
+
+            {isMockMode && <View style={styles.demo}>
+              <Button
+                label="体验 602 演示寝室"
+                variant="secondary"
+                disabled={busy}
+                onPress={() => { void enterDorm({ dormCode: '60201', memberName: '老王 (舍长)', pinCode: '1234', isCreating: false }); }}
+              />
+              <Text style={styles.demoHint}>内置 4 位室友，可切换身份体验完整轮值。</Text>
+            </View>}
+            <Text style={styles.privacyHint}>
+              {isMockMode ? '本机保存 · 重启可恢复 · 设备之间不共享' : '云端协作 · 无需手机号 · 请保管好邀请码与 PIN'}
+            </Text>
           </View>
-          <Text style={styles.appTitle}>宿舍清洁卫士</Text>
-          <Text style={styles.appSlogan}>按需轮替 • 脏了即投 • 拒绝推脱</Text>
-        </View>
-
-        {/* 模式切换选项卡 */}
-        <View style={styles.tabContainer}>
-          <TouchableOpacity
-            style={[styles.tabBtn, mode === 'JOIN' && styles.tabBtnActive]}
-            accessibilityRole="button"
-          onPress={() => setMode('JOIN')}
-          >
-            <LogIn size={16} color={mode === 'JOIN' ? '#2563EB' : '#64748B'} />
-            <Text style={[styles.tabText, mode === 'JOIN' && styles.tabTextActive]}>
-              加入已有寝室
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabBtn, mode === 'CREATE' && styles.tabBtnActive]}
-            accessibilityRole="button"
-          onPress={() => setMode('CREATE')}
-          >
-            <Home size={16} color={mode === 'CREATE' ? '#2563EB' : '#64748B'} />
-            <Text style={[styles.tabText, mode === 'CREATE' && styles.tabTextActive]}>
-              创建新宿舍 (我是舍长)
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* 表单区域 */}
-        <View style={styles.card}>
-          {mode === 'JOIN' ? (
-            <>
-              <Text style={styles.fieldLabel}>宿舍邀请码</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="请输入宿舍邀请码"
-                placeholderTextColor="#94A3B8"
-                maxLength={16}
-                value={joinCode}
-                onChangeText={setJoinCode}
-                autoCapitalize="characters"
-              />
-
-              <Text style={styles.fieldLabel}>你的寝室昵称</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="例如：阿强、小李"
-                placeholderTextColor="#94A3B8"
-                maxLength={50}
-                value={memberName}
-                onChangeText={setMemberName}
-              />
-
-              <Text style={styles.fieldLabel}>个人 PIN（4–6 位数字）</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="请输入 4–6 位数字"
-                placeholderTextColor="#94A3B8"
-                value={pinCode}
-                onChangeText={setPinCode}
-                secureTextEntry
-                maxLength={6}
-                keyboardType="numeric"
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.fieldLabel}>宿舍名称</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="例如：602 神仙居"
-                placeholderTextColor="#94A3B8"
-                maxLength={100}
-                value={dormName}
-                onChangeText={setDormName}
-              />
-
-              <Text style={styles.fieldLabel}>舍长您的昵称</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="例如：老王 (舍长)"
-                placeholderTextColor="#94A3B8"
-                maxLength={50}
-                value={leaderName}
-                onChangeText={setLeaderName}
-              />
-
-              <Text style={styles.fieldLabel}>舍长 PIN（4–6 位数字）</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="请输入 4–6 位数字"
-                placeholderTextColor="#94A3B8"
-                value={leaderPin}
-                onChangeText={setLeaderPin}
-                secureTextEntry
-                maxLength={6}
-                keyboardType="numeric"
-              />
-            </>
-          )}
-
-          <TouchableOpacity
-            style={styles.submitBtn}
-            accessibilityRole="button"
-            onPress={handleAction}
-            disabled={isLoading}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.submitBtnText}>
-              {isLoading ? '加载中...' : mode === 'JOIN' ? '立即进入宿舍' : '创建并初始化排班'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {isMockMode && <View style={styles.demoBox}>
-          <Text style={styles.demoHint}>先体验完整流程：内置 4 位室友，可切换身份投票。数据仅保存在当前设备。</Text>
-          <TouchableOpacity accessibilityRole="button" disabled={isLoading} style={styles.demoBtn} onPress={async () => {
-            try { await joinOrCreateDorm({ dormCode: '60201', memberName: '老王 (舍长)', pinCode: '1234', isCreating: false }); }
-            catch (err) { notify('进入失败', err instanceof Error ? err.message : '请重试'); }
-          }}>
-            <Text style={styles.demoBtnText}>体验 602 演示寝室</Text>
-          </TouchableOpacity>
-        </View>}
-        {/* 免手机号安全提示 */}
-        <View style={styles.privacyHintBox}>
-          <Shield size={16} color="#16A34A" />
-          <Text style={styles.privacyHintText}>
-            {isMockMode ? '本机版：支持重启恢复，设备之间不共享数据' : '无需手机号 · 请妥善保管邀请码和个人 PIN'}
-          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -226,131 +265,38 @@ export const JoinDormScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  errorBox: { backgroundColor: '#FEF2F2', padding: 12, borderRadius: 10, marginBottom: 16 },
-  errorText: { color: '#B91C1C', lineHeight: 20 },
-  demoBox: { marginTop: 18, padding: 16, borderRadius: 14, backgroundColor: '#EFF6FF' },
-  demoHint: { fontSize: 13, color: '#475569', lineHeight: 21 },
-  demoBtn: { marginTop: 12, padding: 12, alignItems: 'center', backgroundColor: '#DBEAFE', borderRadius: 10 },
-  demoBtnText: { color: '#1D4ED8', fontWeight: '700' },
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingTop: 60,
-  },
-  brandBox: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  logoCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#2563EB',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  appTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#0F172A',
-  },
-  appSlogan: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 4,
-  },
-  tabContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 16,
-  },
-  tabBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-  },
-  tabBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  tabTextActive: {
-    color: '#2563EB',
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 14,
-    color: '#1E293B',
-    marginBottom: 16,
-  },
-  submitBtn: {
-    backgroundColor: '#2563EB',
-    paddingVertical: 13,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  submitBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: 'bold',
-  },
-  privacyHintBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 20,
-    gap: 6,
-  },
-  privacyHintText: {
-    fontSize: 12,
-    color: '#15803D',
-    fontWeight: '500',
-  },
+  container: { flex: 1, backgroundColor: colors.paper },
+  scrollContent: { flexGrow: 1, width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 28, paddingBottom: 36 },
+  scrollContentWide: { paddingHorizontal: 40, paddingTop: 36 },
+  brand: { marginBottom: 36, alignSelf: 'flex-start' },
+  layout: { width: '100%', maxWidth: 440, alignSelf: 'center' },
+  layoutWide: { maxWidth: 1200, flexDirection: 'row', alignItems: 'center', gap: 64, flex: 1, paddingVertical: 36 },
+  story: { flex: 1, paddingBottom: 36 },
+  storyTitle: { ...serif(58), lineHeight: 86, letterSpacing: -2 },
+  storyCopy: { marginTop: 26, fontSize: 15, lineHeight: 28, color: colors.muted },
+  storyRule: { width: 68, height: 1, backgroundColor: colors.line, marginTop: 42 },
+  storyFoot: { marginTop: 24, color: colors.muted, fontSize: 12, lineHeight: 20 },
+  form: { width: '100%' },
+  formWide: { width: 440, flexShrink: 0, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 32 },
+  title: { ...serif(31), letterSpacing: -1 },
+  subtitle: { fontSize: 13, lineHeight: 23, color: colors.muted, marginTop: 10 },
+  tabs: { flexDirection: 'row', gap: 28, borderBottomWidth: 1, borderBottomColor: colors.line, marginTop: 22, marginBottom: 2 },
+  tab: { minHeight: 48, paddingHorizontal: 2, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: 'transparent', marginBottom: -1 },
+  activeTab: { borderBottomColor: colors.ink },
+  tabLabel: { fontSize: 13, lineHeight: 22, color: colors.muted },
+  activeTabLabel: { color: colors.ink },
+  pressed: { opacity: 0.65 },
+  field: { marginTop: 20 },
+  label: { fontSize: 13, lineHeight: 22, color: colors.ink, marginBottom: 8 },
+  input: { minHeight: 50, borderWidth: 1, borderColor: colors.control, borderRadius: 8, backgroundColor: colors.surface, color: colors.ink, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  inputError: { borderColor: colors.danger },
+  hint: { fontSize: 12, lineHeight: 20, color: colors.muted, marginTop: 8 },
+  fieldError: { fontSize: 12, lineHeight: 21, color: colors.danger, marginTop: 6 },
+  requestError: { backgroundColor: colors.dangerSoft, borderRadius: 8, padding: 12, marginTop: 20 },
+  startupError: { backgroundColor: colors.dangerSoft, padding: 14, borderRadius: 8, marginTop: 22 },
+  startupErrorText: { color: colors.danger, fontSize: 13, lineHeight: 22 },
+  submit: { marginTop: 24 },
+  demo: { marginTop: 24, paddingTop: 24, borderTopWidth: 1, borderTopColor: colors.line },
+  demoHint: { fontSize: 12, lineHeight: 21, textAlign: 'center', color: colors.muted, marginTop: 12 },
+  privacyHint: { fontSize: 12, lineHeight: 21, color: colors.muted, textAlign: 'center', marginTop: 22 },
 });

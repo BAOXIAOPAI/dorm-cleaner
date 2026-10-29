@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "宿舍清洁卫士",
+    "name": "合住",
     "slug": "dorm-cleaner",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/hezhu-icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": false,
     "splash": {
-      "backgroundColor": "#2563EB"
+      "backgroundColor": "#FAF9F5"
     },
     "ios": {
       "supportsTablet": false,
@@ -16,9 +16,10 @@
     },
     "android": {
       "package": "com.dorm.cleaner",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
-        "backgroundColor": "#2563EB"
+        "backgroundColor": "#FAF9F5",
+        "foregroundImage": "./assets/hezhu-icon.png"
       },
       "permissions": [
         "VIBRATE",
@@ -29,11 +30,16 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#2563EB",
+          "icon": "./assets/hezhu-notification.png",
+          "color": "#994C36",
           "sounds": []
         }
       ]
-    ]
+    ],
+    "backgroundColor": "#FAF9F5",
+    "androidStatusBar": {
+      "barStyle": "dark-content",
+      "backgroundColor": "#FAF9F5"
+    }
   }
 }

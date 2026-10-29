@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
+import { colors as c, serif } from '../ui/theme';
 
 interface Dialog {
   title: string;
@@ -36,7 +38,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       <View style={styles.backdrop}>
         <View style={styles.card} accessibilityViewIsModal>
           <Text style={styles.title} accessibilityRole="header">{dialog?.title}</Text>
-          <Text style={styles.message}>{dialog?.message}</Text>
+          <ScrollView style={{ flexShrink: 1 }}><Text style={styles.message}>{dialog?.message}</Text></ScrollView>
           <View style={styles.actions}>
             {dialog?.resolve && <Pressable accessibilityRole="button" style={styles.cancel} onPress={() => close(false)}>
               <Text style={styles.cancelText}>取消</Text>
@@ -58,14 +60,14 @@ export function useFeedback(): Feedback {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  card: { width: '100%', maxWidth: 400, padding: 24, backgroundColor: '#FFF', borderRadius: 20 },
-  title: { fontSize: 19, fontWeight: '700', color: '#0F172A' },
-  message: { marginTop: 14, fontSize: 15, lineHeight: 24, color: '#475569' },
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  card: { width: '100%', maxWidth: 440, maxHeight: '85%', padding: 24, backgroundColor: c.paper, borderRadius: 16 },
+  title: { ...serif(23) },
+  message: { marginTop: 14, fontSize: 14, lineHeight: 25, color: c.muted },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 24 },
-  cancel: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, backgroundColor: '#F1F5F9' },
-  cancelText: { color: '#475569', fontWeight: '600' },
-  confirm: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, backgroundColor: '#2563EB' },
-  destructive: { backgroundColor: '#DC2626' },
+  cancel: { paddingHorizontal: 18, paddingVertical: 12, minHeight: 48, borderRadius: 8, backgroundColor: c.tonal },
+  cancelText: { color: c.ink },
+  confirm: { paddingHorizontal: 18, paddingVertical: 12, minHeight: 48, borderRadius: 8, backgroundColor: c.accent },
+  destructive: { backgroundColor: c.danger },
   confirmText: { color: '#FFF', fontWeight: '600' },
 });

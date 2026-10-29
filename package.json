@@ -1,6 +1,6 @@
 {
   "name": "dorm-cleaner",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "宿舍清洁管理安卓应用 - 按需排班与事件驱动投票提醒工具",
   "main": "index.js",
   "scripts": {
@@ -23,8 +23,10 @@
     "expo-asset": "11.0.5",
     "expo-constants": "~17.0.7",
     "expo-device": "~7.0.2",
+    "expo-font": "~13.0.4",
     "expo-notifications": "~0.29.13",
     "expo-status-bar": "~2.0.1",
+    "expo-system-ui": "~4.0.9",
     "lucide-react-native": "^0.475.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",

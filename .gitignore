@@ -11,6 +11,7 @@ web-build/
 # Native builds
 android/
 ios/
+.android-signing/
 
 # Environment variables
 .env
