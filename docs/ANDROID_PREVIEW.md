@@ -7,13 +7,17 @@
 - `DORM_ANDROID_PREVIEW=1` 由 `app.config.js` 选择独立包名 `com.dorm.cleaner.preview` 和“合住体验版”。正常构建继续使用原正式包名。
 - APK 是 release 构建，内含 JS/字体/资源，签署后无需 Metro 开发服务器。`pnpm export:android` 仅导出 JS/资源，不能替代 APK 构建。
 - 这是内部体验包；打包成功不等于真机安装与多人云端协作已经验收。
-- 不生成、上传或打印私有签名密钥，不使用 Expo 模板附带的公知 debug 签名发行体验包。
+- CI 不生成、上传或打印私有签名密钥，不使用 Expo 模板附带的公知 debug 签名发行体验包。本机首次签署会创建固定私有体验签名，后续复用。
 
 ## 已核实的工具链
 
 当前锁文件安装 Expo 52.0.49 / React Native 0.76.7。官方 SDK 52 模板的工具链为 Gradle 8.10.2、AGP 8.6.0、Java 17、compile SDK 35、build-tools 35.0.0、target SDK 34、min SDK 24、NDK 26.1.10909125、Kotlin 1.9.25。
 
 Workflow 通过固定模板的官方 npm tarball 与 sha512 校验，再离线 prebuild。固定 `ubuntu-24.04`、Node 24.18.0、pnpm 11.5.1 和模板 `expo-template-bare-minimum@52.0.79`，避免 `ubuntu-latest` 或最新 Expo 模板在未来变化。GitHub runner 已预装 Android SDK 和许可；安装匹配的 NDK/CMake，不自动执行 `yes | sdkmanager --licenses`，也不注册新账号或接受新账户协议。
+
+Expo 52 的可选 DOM WebView peer 可能被 pnpm 解析到面向新 SDK 的原生版本。本应用未使用该模块，`package.json` 的 Expo autolinking 明确排除 `@expo/dom-webview`，回归检查实际解析的原生模块保持在 SDK 52 家族。
+
+同一工具链在 pnpm 符号链接下可能漏读 Expo 自带 React Native 配置，错误地生成旧 `expo.core.ExpoModulesPackage` 导入。项目 `react-native.config.js` 显式使用实际存在的 `expo.modules.ExpoModulesPackage`；回归调用真正的 React Native autolinking 并与安装包内 Kotlin 类所在包名比较。
 
 ## GitHub 配置与触发
 
@@ -34,12 +38,22 @@ CI 执行 frozen install → 类型/业务回归 → Expo prebuild（不重新�
 
 Actions artifact 名为 `hezhu-android-unsigned-<version>-<commit>`，保存 14 天，包含：
 
-- `*-unsigned.apk`：尚不能安装的原生构建结果。
+- `hezhu-android-unsigned-<version>-<commit>.apk`：尚不能安装的原生构建结果。
 - `apksigner.jar`：runner 预装 Android SDK Build Tools 35.0.0 的官方签名工具。
 - `SHA256SUMS`：APK 和工具的 SHA-256。
 - `BUILD_README.md`：包名、版本、提交、签名界限与验收说明。
 
-下载后先校验 SHA-256，再使用本机固定私有体验 keystore 签署：
+下载到独立目录后，使用仓库脚本校验 SHA-256、固定签名和证书指纹：
+
+```sh
+node scripts/sign-android-preview.cjs /absolute/path/to/downloaded-artifact
+```
+
+签署产物位于 `dist/android-preview/hezhu-0.3.0-preview.apk`，附有 `.sha256`、`.build.json` 和 `SIGNATURE.txt`。脚本要求输入目录只有一个 APK，文件名必须与构建说明中的版本及提交一致；输出名采用产物版本，来源 sidecar 保存完整提交、versionCode、源和签后 hash 与证书指纹，不受本机 checkout 版本影响。
+
+私有签名在项目下被 Git 忽略的 `.android-signing/`，目录权限 700、密钥和密码文件权限 600；不能提交或作为 Release 附件。应将整个目录另行安全备份；丢失签名后无法覆盖升级同包名的现有安装。
+
+手动签署的等效命令为：
 
 ```sh
 java -jar apksigner.jar sign --ks /absolute/path/to/preview.jks --out hezhu-preview.apk original-unsigned.apk
@@ -49,6 +63,12 @@ java -jar apksigner.jar verify --verbose --print-certs hezhu-preview.apk
 密码应从受限文件、stdin 或专用环境变量读取，不直接放到命令参数/日志。keystore 及密码必须保持 Git 忽略并安全备份，不能每次重新生成；同包名覆盖升级依赖同一签名。签署后不要再改 APK。正式发行包应有独立且长期管理的生产签名和发行流程。
 
 私有仓库的 Actions artifact 下载需要仓库访问权；给手机体验的最终签署 APK应另行作为已授权的私有 GitHub Release 附件备份，或提供本地文件。不要把 artifact 页面当作公开直链。
+
+## 代码回滚与手机覆盖升级
+
+Git 标签保存代码，Release 保存对应安装包；本地数据、云端数据库和私有签名不在 Git 版本中。回滚前需分别考虑使用中的数据，不能重新执行新库初始化 SQL。
+
+Android 通常拒绝用更低的 `versionCode` 覆盖已有安装。需要保留手机数据回退行为时，应从旧标签恢复代码，使用同一私有体验签名，将 `versionCode` 提高到已安装版本以上后重新构建。不要把“下载旧 APK”当作一定能保数据覆盖安装的回滚方式。卸载后重装会清除本机数据；云端记录仍在，但需要原邀请码、昵称和 PIN 重新登录。[Android 版本规则](https://developer.android.com/studio/publish/versioning)
 
 ## 官方依据
 

@@ -1,8 +1,10 @@
-# 宿舍清洁卫士
+# 合住 · 宿舍清洁协作
 
 React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务按人员顺序轮换，室友发起投票，赞成达到半数（`ceil(N / 2)`）或舍长同意后进入待打扫，完成后记录历史并轮到下一人。
 
 当前交付目标是让用户先体验完整流程，再按实际反馈迭代。Web 和 Android 使用同一套业务代码。
+
+0.3.0 将已确认的视觉方案迁入真实应用：暖纸色、衬线标题、手机底部导航，以及清洁、排班、记录和加入宿舍页面。独立设计稿仍保留在 `front_redesign/`，当前真实应用使用 `src/` 下的 React Native 页面。验收范围见 [项目记录](docs/STATUS.md)。
 
 ## 快速体验
 
@@ -36,13 +38,12 @@ pnpm web --host lan --port 8081
 ## 开发检查与打包
 
 ```bash
-pnpm lint
-pnpm test
+pnpm check
 pnpm export:web
 pnpm export:android
 ```
 
-导出目录分别为 `dist/web` 和 `dist/android`。Android 导出只验证 JS/资源打包，**不是可安装 APK**。仓库包含 GitHub Actions 检查和 EAS `preview` APK 配置；生成安装包还需要 Expo 账号和构建环境。见 [运行与 APK 指南](docs/DEPLOY_GUIDE.md)。
+导出目录分别为 `dist/web` 和 `dist/android`。Android 导出只验证 JS/资源打包，**不是可安装 APK**。当前体验包采用 GitHub Actions 的 Android SDK 构建并在本机私有签名，使用独立包名 `com.dorm.cleaner.preview`，无需 EAS 登录。见 [Android 体验包指南](docs/ANDROID_PREVIEW.md)；EAS 备用路线见 [部署指南](docs/DEPLOY_GUIDE.md)。
 
 GitHub Actions 另建一次性 PostgreSQL 17 测试库，执行云端权限与事务回归，不连接真实 Supabase。已有本地 PostgreSQL 时，可在独立的临时空库运行同一脚本：
 
