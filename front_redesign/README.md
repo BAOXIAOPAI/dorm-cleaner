@@ -1,5 +1,7 @@
 # 合住 · 独立前端设计预览
 
+当前是第二版：按用户选择的 Claude 官网方向，采用中文大衬线标题、暖纸底和陶土色动作。第一版已由 `front-redesign-preview.1` 标签保留。
+
 这一目录是供体验、比较的视觉与交互原型。未修改原 App 的 `App.tsx`、`src/`、依赖、环境变量或 Supabase 数据。
 
 ## 打开
@@ -41,4 +43,4 @@ node --check front_redesign/app.mjs
 pnpm check
 ```
 
-设计依据、实测与未验收项见 [DESIGN.md](./DESIGN.md)。字体来自 Google Fonts 官方 Instrument Sans，许可证随字体保存在 `assets/OFL-InstrumentSans.txt`。
+设计依据、实测与未验收项见 [DESIGN.md](./DESIGN.md)。字体来自 Google Fonts 官方 Instrument Sans 与 Noto Serif SC；两个 OFL 许可证均保存在 `assets/`。当前样式层在 `editorial.css`，数据模型与独立存储键保持不变。

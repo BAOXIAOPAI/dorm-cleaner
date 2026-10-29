@@ -113,18 +113,14 @@ function navLink(page, label, glyph) {
   const active = route().page === page;
   return `<a href="#${page}"${active ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></a>`;
 }
-function brand(){ return '<div class="brand"><img src="./assets/mark.svg" width="34" height="34" alt=""><div>合住<span class="brand-en" translate="no">a little care, together.</span></div></div>'; }
+function brand(){ return '<div class="brand"><img src="./assets/mark.svg" width="34" height="34" alt=""><span>合住</span></div>'; }
 function shell(body) {
-  const me = actor(state), title = viewTitles[route().page];
-  return `<div class="layout"><aside class="sidebar" aria-label="侧栏">${brand()}
-    <button class="room-switch" data-action="room"><div><strong>${esc(state.dorm.name)}</strong><small>${state.members.length} 位室友 · 演示宿舍</small></div>${icon('down')}</button>
-    <nav class="nav" aria-label="主导航">${navLink('home','清洁','clean')}${navLink('roster','排班','people')}${navLink('records','记录','history')}</nav>
-    <div class="side-bottom"><div class="preview-label">独立设计预览</div><button class="profile" data-action="actors">${avatar(me)}<div><strong>${esc(me.name)}</strong><small>${me.role === 'LEADER' ? '舍长' : '室友'} · 切换体验身份</small></div>${icon('more')}</button></div>
-    </aside><div class="canvas"><header class="topbar"><div class="breadcrumb">${esc(state.dorm.name)}${icon('chevron')}<span>${title}</span></div>
-      <div class="top-meta"><small>设计预览 · 数据仅保存在此浏览器</small><button data-action="actors" class="icon-btn" aria-label="切换演示身份">${avatar(me)}</button></div>
-      <div class="mobile-brand"><div style="display:flex;align-items:center;gap:12px">${brand()}<button class="room-top" data-action="room">${esc(state.dorm.name)}${icon('down')}</button></div><button class="mobile-profile" data-action="actors" aria-label="当前${esc(me.name)}，切换演示身份"><span class="preview-tag">设计预览</span>${avatar(me)}</button></div></header>
-      <main id="main" class="content" tabindex="-1">${storageError ? `<div class="empty" role="status"><p>${esc(storageError)}</p><button class="text-btn" data-action="reset">重新开始演示</button></div>` : ''}${body}
-      <footer class="bottom-note"><span>一点小事，一起照顾。</span><button class="text-btn" data-action="about">独立交互原型 ${icon('info')}</button></footer></main></div>
+  const me=actor(state);
+  return `<div class="layout"><header class="site-header"><a href="#home" class="brand-link" aria-label="合住首页">${brand()}</a>
+    <nav class="site-nav" aria-label="主导航">${navLink('home','清洁','clean')}${navLink('roster','排班','people')}${navLink('records','记录','history')}</nav>
+    <div class="header-account"><button class="room-top" data-action="room">${esc(state.dorm.name)}${icon('down')}</button><button class="profile-trigger" data-action="actors" aria-label="当前${esc(me.name)}，切换演示身份">${avatar(me)}<span>${esc(me.name)}</span></button></div></header>
+    <div class="canvas"><main id="main" class="content" tabindex="-1">${storageError?`<div class="empty" role="status"><p>${esc(storageError)}</p><button class="text-btn" data-action="reset">重新开始演示</button></div>`:''}${body}
+      <footer class="bottom-note"><span>一起照顾好，这一间。</span><button class="text-btn" data-action="about">设计预览 ${icon('info')}</button></footer></main></div>
     <nav class="bottom-nav" aria-label="底部导航">${navLink('home','清洁','clean')}${navLink('roster','排班','people')}${navLink('records','记录','history')}</nav></div>`;
 }
 function heading(title, subtitle, action = '') {
@@ -142,15 +138,15 @@ function meter(task) {
   return `<div class="vote-meter"><div class="meter-caption"><span>${countAgree(task)} 人认为需要打扫</span><span class="muted">${task.poll.threshold} 票即通过</span></div><div class="track" role="progressbar" aria-label="赞成票" aria-valuemin="0" aria-valuemax="${task.poll.threshold}" aria-valuenow="${countAgree(task)}"><span style="width:${Math.min(100,countAgree(task)/task.poll.threshold*100)}%"></span></div></div>`;
 }
 function taskCard(task) {
-  const me = actor(state), target = assignee(state,task);
-  const mine = task.poll?.votes.find(v=>v.memberId===me.id);
-  const canComplete = target?.id===me.id || me.role==='LEADER';
-  const actionLabel = task.status==='CLEAN' ? '发起投票' : task.status==='VOTING' ? (mine ? '查看投票' : '参与投票') : (canComplete ? '确认完成' : '查看详情');
-  const action = task.status==='CLEAN' ? 'start' : task.status==='VOTING' ? 'poll' : 'complete';
+  const me=actor(state),target=assignee(state,task),next=nextAssignee(state,task);
+  const mine=task.poll?.votes.find(v=>v.memberId===me.id);
+  const canComplete=target?.id===me.id||me.role==='LEADER';
+  const actionLabel=task.status==='CLEAN'?'发起投票':task.status==='VOTING'?(mine?'查看投票':'参与投票'):canComplete?'确认完成':'查看进展';
+  const action=task.status==='CLEAN'?'start':task.status==='VOTING'?'poll':'complete';
   return `<article class="task-card"><div class="task-top"><h3>${esc(task.title)}</h3>${status(task)}</div><p class="task-desc">${esc(task.description)}</p>
-    <div class="task-middle">${person(target,target?.id === me.id ? '本轮当班 · 你' : '本轮当班')}<button class="task-action" data-action="${action}" data-task="${esc(task.id)}">${actionLabel}${icon('chevron')}</button></div>
-    ${task.status==='VOTING' ? meter(task) : ''}
-    <div class="task-bottom"><span>${task.status==='VOTING' ? (mine ? `你已选择${mine.decision==='AGREE'?'需要打扫':'暂时不用'}` : `${esc(member(task.poll.initiatorId)?.name)} 发起了投票`) : task.lastCleanedAt ? `${relative(task.lastCleanedAt)} · ${esc(task.lastCleanedByName)} 已打扫` : '完成第一轮后，这里会留下记录'}</span><button data-action="detail" data-task="${esc(task.id)}">轮值详情 ${icon('chevron')}</button></div></article>`;
+    ${task.status==='VOTING'?meter(task):''}
+    <div class="task-middle"><div class="task-assignee">${avatar(target)}<span>${esc(target?.name)} 当班${target?.id===me.id?' · 你':''}<small>下一位 ${esc(next?.name)}</small></span></div><button class="task-action" data-action="${action}" data-task="${esc(task.id)}">${actionLabel}${icon('arrow')}</button></div>
+    <div class="task-bottom"><span>${task.status==='VOTING'?(mine?`你已选择${mine.decision==='AGREE'?'需要打扫':'暂时不用'}`:`${esc(member(task.poll.initiatorId)?.name)} 发起了投票`):task.lastCleanedAt?`${relative(task.lastCleanedAt)} · ${esc(task.lastCleanedByName)} 已打扫`:'完成第一轮后，这里会留下记录'}</span><button data-action="detail" data-task="${esc(task.id)}">轮值详情 ${icon('chevron')}</button></div></article>`;
 }
 function spotlight() {
   const me=actor(state);
@@ -172,16 +168,16 @@ function recent() {
   return `<section class="section-gap"><div class="section-head"><h2>最近的小事</h2><a class="text-btn" href="#records">全部 ${icon('chevron')}</a></div><div class="recent-list">${state.logs.slice(0,3).map(log=>`<div class="recent-row"><span class="recent-mark">${icon('checked')}</span><div><p>${esc(log.memberName)} 打扫了${esc(log.taskTitle)}</p><small>${relative(log.cleanedAt)} · ${formatDate(log.cleanedAt,{hour:'2-digit',minute:'2-digit'})}</small></div></div>`).join('') || '<p class="quiet-note">还没有记录，完成第一件清洁小事吧。</p>'}</div></section>`;
 }
 function homePage() {
-  const me=actor(state), mine=state.tasks.filter(t=>t.status==='PENDING_CLEAN'&&assignee(state,t)?.id===me.id).length;
-  const active=state.tasks.filter(t=>t.status!=='CLEAN').length;
+  const me=actor(state),mine=state.tasks.filter(t=>t.status==='PENDING_CLEAN'&&assignee(state,t)?.id===me.id).length;
+  const active=state.tasks.filter(t=>t.status==='VOTING').length;
   const filter=route().params.get('filter')||'all';
-  const filters=[['all','全部',state.tasks.length],['mine','与我有关',state.tasks.filter(t=>assignee(state,t)?.id===me.id || (t.status==='VOTING'&&t.poll.eligibleIds.includes(me.id))).length],['clean','目前整洁',state.tasks.filter(t=>t.status==='CLEAN').length]];
-  const tasks=state.tasks.filter(t=>filter==='mine' ? assignee(state,t)?.id===me.id||(t.status==='VOTING'&&t.poll.eligibleIds.includes(me.id)) : filter==='clean'?t.status==='CLEAN':true);
-  const subtitle=mine?`有 ${mine} 件清洁小事等你完成，慢慢来。`:active?'看看寝室近况，一起分担一点。':'这会儿没有待处理的小事。';
-  return heading(`${esc(me.name)}，${mine?'今天有点小事':'看看寝室吧'}`,`<span class="date-line">${formatDate(new Date(),{month:'long',day:'numeric',weekday:'long'})}<span class="dot"></span>${subtitle}</span>`)
-    +`<div class="home-grid"><div class="main-col">${spotlight()}<section class="section-gap"><div class="section-head"><h2>清洁项目 <span class="muted num">${state.tasks.length}</span></h2><a class="text-btn" href="#roster">查看排班 ${icon('chevron')}</a></div>
-    <div class="filters" aria-label="清洁项目筛选">${filters.map(([id,label,count])=>`<button class="filter" aria-pressed="${filter===id}" data-action="filter" data-value="${id}">${label}<span class="num">${count}</span></button>`).join('')}</div>
-    <div class="task-list">${tasks.map(taskCard).join('') || empty('这个分类下还没有项目','可以先看看全部清洁项目。','查看全部','#home')}</div></section></div><aside class="aside-col">${roomPanel()}${recent()}<p class="quiet-note"><strong>脏了再投票，打扫后再轮换。</strong><br>当班不代表现在要打扫，半数室友赞成后才会开始本轮清洁。</p></aside></div>`;
+  const filters=[['all','全部',state.tasks.length],['mine','与我有关',state.tasks.filter(t=>assignee(state,t)?.id===me.id||(t.status==='VOTING'&&t.poll.eligibleIds.includes(me.id))).length],['clean','目前整洁',state.tasks.filter(t=>t.status==='CLEAN').length]];
+  const tasks=state.tasks.filter(t=>filter==='mine'?assignee(state,t)?.id===me.id||(t.status==='VOTING'&&t.poll.eligibleIds.includes(me.id)):filter==='clean'?t.status==='CLEAN':true);
+  const subtitle=mine?`${esc(me.name)}，今天有 ${mine} 件小事等你完成。`:active?`${esc(me.name)}，寝室里有 ${active} 项投票正在进行。`:`${esc(me.name)}，这会儿没有待你处理的小事。`;
+  return `<div class="brand-hero"><section class="hero-copy"><h1>住在一起，<br>小事一起。</h1><p class="hero-intro">${subtitle}<br>脏了投一票，干净了换下一位。</p><div class="hero-household"><div class="avatar-stack" aria-hidden="true">${state.members.map(m=>avatar(m)).join('')}</div><button class="text-btn" data-action="room">${state.members.length} 位室友，一起分担 ${icon('arrow')}</button></div></section>${spotlight()}</div>
+    <div class="home-grid"><section class="main-col"><div class="section-head"><div><h2>寝室近况</h2><p class="meta">${formatDate(new Date(),{month:'long',day:'numeric',weekday:'long'})} · ${state.tasks.length} 项清洁轮值</p></div><a class="text-btn" href="#roster">查看排班 ${icon('arrow')}</a></div>
+    <div class="filters" aria-label="清洁项目筛选">${filters.map(([id,label,count])=>`<button class="filter" aria-pressed="${filter===id}" data-action="filter" data-value="${id}">${label}<span class="num">${count}</span></button>`).join('')}</div><div class="task-list">${tasks.map(taskCard).join('')||empty('这个分类下还没有项目','可以先看看全部清洁项目。','查看全部','#home')}</div></section>
+    <aside class="aside-col">${recent()}<section class="shared-note"><img src="./assets/mark.svg" width="30" height="30" alt=""><h2>小事不大，<br>每个人都算数。</h2><p>半数赞成，或舍长同意。<br>打扫完成，再交给下一位。</p><button class="text-btn" data-action="rules">我们的清洁约定 ${icon('arrow')}</button></section></aside></div>`;
 }
 function queue(task) {
   const order=[...task.roster.slice(task.index),...task.roster.slice(0,task.index)];
