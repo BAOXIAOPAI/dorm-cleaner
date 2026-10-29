@@ -180,3 +180,5 @@ BEGIN
   RESET ROLE;
 END $$;
 \echo 'Cloud PostgreSQL integration checks passed.'
+
+\ir notifications.integration.sql

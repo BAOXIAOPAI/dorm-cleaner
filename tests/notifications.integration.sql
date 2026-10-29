@@ -1,0 +1,90 @@
+-- Included only by cloud.integration.sql on a disposable database.
+\ir ../docs/migrations/20261029_notification_foundation.sql
+\ir ../docs/migrations/20261029_notification_foundation.sql
+DO $$
+DECLARE leader jsonb; a jsonb; b jsonb; c jsonb; task jsonb; poll jsonb; did uuid; mid uuid; target uuid; nid uuid; other_nid uuid; count_before integer;
+BEGIN
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.become(1);
+  leader:=public.join_or_create_dorm('通知验收','','通知舍长','5678',true);
+  did:=(leader#>>'{dorm,id}')::uuid; target:=(leader#>>'{member,id}')::uuid;
+  PERFORM pg_temp.become(2); a:=public.join_or_create_dorm('',leader#>>'{dorm,code}','通知甲','5678',false);
+  PERFORM pg_temp.become(3); b:=public.join_or_create_dorm('',leader#>>'{dorm,code}','通知乙','5678',false);
+  PERFORM pg_temp.become(4); c:=public.join_or_create_dorm('',leader#>>'{dorm,code}','通知丙','5678',false);
+  PERFORM pg_temp.become(1);
+  task:=public.create_cleaning_task(did,target,'倒垃圾','',ARRAY[target,(a#>>'{member,id}')::uuid,(b#>>'{member,id}')::uuid,(c#>>'{member,id}')::uuid]);
+  PERFORM pg_temp.become(2);
+  poll:=public.create_cleaning_poll(did,(task->>'id')::uuid,(a#>>'{member,id}')::uuid,'脏了');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.member_notifications WHERE dorm_id=did)=1,'RLS returns only own started message');
+  SELECT id INTO nid FROM public.member_notifications WHERE dorm_id=did;
+  PERFORM public.mark_notification_read(nid);
+  PERFORM public.mark_notification_read(nid);
+  PERFORM pg_temp.assert_true((SELECT read_at IS NOT NULL FROM public.member_notifications WHERE id=nid),'read is idempotent');
+  PERFORM pg_temp.expect_error('select * from dorm_private.notification_outbox','permission denied');
+  PERFORM pg_temp.expect_error('select dorm_private.record_notification_event()','permission denied');
+  PERFORM pg_temp.expect_error('update public.member_notifications set title=''伪造''','permission denied');
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE dorm_id=did)=1,'one start event');
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_outbox o JOIN public.member_notifications n ON n.id=o.notification_id WHERE n.dorm_id=did)=3,'no initiator push echo');
+  SELECT id INTO other_nid FROM public.member_notifications WHERE dorm_id=did AND member_id=target;
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.expect_error(format('select public.mark_notification_read(%L)',other_nid),'无权');
+  PERFORM pg_temp.become(3);
+  PERFORM public.cast_cleaning_vote((poll->>'id')::uuid,(b#>>'{member,id}')::uuid,'AGREE');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE dorm_id=did)=2,'one resolve event');
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.member_notifications WHERE dorm_id=did AND member_id=target AND title='轮到你打扫了')=1,'one combined assignment');
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.become(1);
+  PERFORM public.complete_cleaning((task->>'id')::uuid,target,'');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  PERFORM pg_temp.expect_error(format('select public.complete_cleaning(%L,%L,'''')',task->>'id',target),'已确认');
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE dorm_id=did AND kind='CLEANING_COMPLETED')=1,'duplicate Done cannot repeat event');
+  PERFORM pg_temp.assert_true((SELECT bool_and(body LIKE '%下轮由通知甲负责%') FROM public.member_notifications WHERE dorm_id=did AND kind='CLEANING_COMPLETED'),'completion sees advanced roster');
+  SET LOCAL ROLE authenticated;
+  poll:=public.create_cleaning_poll(did,(task->>'id')::uuid,target,'直接通过');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE poll_id=(poll->>'id')::uuid AND kind='POLL_STARTED')=0,'leader approval does not ask for votes');
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE poll_id=(poll->>'id')::uuid AND kind='POLL_APPROVED')=1,'leader approval resolves once');
+  SET LOCAL ROLE authenticated;
+  PERFORM public.complete_cleaning((task->>'id')::uuid,target,'代确认');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT bool_and(body LIKE '通知甲已完成%舍长代确认%') FROM public.member_notifications WHERE poll_id=(poll->>'id')::uuid AND kind='CLEANING_COMPLETED'),'proxy completion credits actual cleaner');
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.become(2);
+  poll:=public.create_cleaning_poll(did,(task->>'id')::uuid,(a#>>'{member,id}')::uuid,'超时');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  RESET ROLE;
+  UPDATE public.polls SET expires_at=now()-interval '1 second' WHERE id=(poll->>'id')::uuid;
+  PERFORM set_config('request.jwt.claim.sub','',true);
+  PERFORM dorm_private.expire_due_notification_polls();
+  PERFORM dorm_private.expire_due_notification_polls();
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE poll_id=(poll->>'id')::uuid AND kind='POLL_EXPIRED')=1,'scheduler expires once without online client');
+  PERFORM pg_temp.assert_true((SELECT bool_and(status='held') FROM dorm_private.notification_outbox),'not falsely sent before provider configured');
+  SELECT count(*) INTO count_before FROM dorm_private.notification_events;
+  BEGIN
+    SET LOCAL ROLE authenticated; PERFORM pg_temp.become(2);
+    PERFORM public.create_cleaning_poll(did,(task->>'id')::uuid,(a#>>'{member,id}')::uuid,'回滚');
+    SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+    RAISE EXCEPTION 'intentional rollback';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'intentional rollback' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events)=count_before,'rollback removes messages and outbox');
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.become(8);
+  PERFORM public.join_or_create_dorm('',leader#>>'{dorm,code}','通知甲','5678',false);
+  PERFORM pg_temp.become(2);
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.member_notifications WHERE dorm_id=did)=0,'old identity loses message access on rebinding');
+  PERFORM pg_temp.become(6);
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.member_notifications WHERE dorm_id=did)=0,'other dorm cannot read notifications');
+  RESET ROLE;
+END $$;
+\echo 'Notification foundation checks passed.'

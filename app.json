@@ -2,7 +2,7 @@
   "expo": {
     "name": "苏宿",
     "slug": "dorm-cleaner",
-    "version": "0.3.2",
+    "version": "0.3.3",
     "orientation": "portrait",
     "icon": "./assets/hezhu-icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.dorm.cleaner",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#FAF9F5",
         "foregroundImage": "./assets/hezhu-icon.png"

@@ -5,6 +5,7 @@ import { useDorm } from '../context/DormContext';
 import { useFeedback } from './FeedbackProvider';
 import { Avatar, Brand, Button, Sheet, Text, ui } from '../ui';
 import { colors as c, serif } from '../ui/theme';
+import { AppUpdateControl } from './AppUpdateControl';
 
 export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigation }) => {
   const { currentDorm, currentMember, members, isMockMode, isLoading, refreshData, switchDemoMember, logout } = useDorm();
@@ -45,6 +46,7 @@ export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigati
       <Button label="我们的清洁约定" variant="text" onPress={() => setPanel('rules')} icon={<ArrowRight size={16} color={c.ink} />} />
       <Button label={isLoading ? '正在更新…' : '刷新寝室记录'} variant="text" disabled={isLoading} onPress={() => { void refreshData(); }} icon={<RefreshCw size={16} color={c.ink} />} />
       {canSwitch && <Button label="切换演示室友" variant="text" onPress={() => setPanel('members')} />}
+      <AppUpdateControl />
       <View style={ui.rule} /><Button label="退出当前身份" variant="secondary" onPress={exit} icon={<LogOut size={16} color={c.ink} />} />
     </Sheet>
     <Sheet visible={panel === 'members'} title="换个室友，体验一下" onClose={() => setPanel(null)}>

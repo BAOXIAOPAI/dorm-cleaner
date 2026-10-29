@@ -27,3 +27,6 @@ pnpm-debug.log*
 # OS Files
 .DS_Store
 Thumbs.db
+
+# Independent Sites checkout (backed up in its own source repository)
+download_site/
