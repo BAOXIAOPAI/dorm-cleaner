@@ -49,6 +49,10 @@ pnpm start --host lan
 
 ## 可安装 APK
 
+当前体验包采用 GitHub Actions 原生构建，在本机使用固定私有体验签名签署，无需 Expo 账号。包名为 `com.dorm.cleaner.preview`，显示名“合住体验版”，内含 JS 和资源。构建、来源校验、签名保存与保数据回滚步骤见 [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md)。最终签署 APK 作为私有 GitHub Release 附件备份，需使用有仓库访问权的 GitHub 账号下载。
+
+### EAS 备用构建路线（尚未在本工作区验收）
+
 仓库的 `eas.json` 已包含 `preview` 配置：内部测试分发、APK 格式。按照 [Expo 内部分发文档](https://docs.expo.dev/build/internal-distribution/)，APK 可供 Android 设备直接安装。
 
 首次构建需要登录 Expo 并关联项目：
@@ -60,6 +64,8 @@ pnpm dlx eas-cli build --platform android --profile preview
 ```
 
 按终端提示选择自己的 Expo 项目与 Android 签名凭据。构建完成后，从 Expo 给出的地址下载 APK 并安装。EAS 的账号权限、排队与额度由 Expo 账号决定。
+
+现有 EAS 配置未设置 `DORM_ANDROID_PREVIEW=1`，默认使用原包名 `com.dorm.cleaner`。EAS 管理的签名也与本机体验签名独立，不能把该路线的 APK 当作 GitHub 体验包的直接覆盖升级。
 
 `production` 配置生成面向商店的 AAB，不能直接当成 APK 安装。
 
@@ -74,8 +80,7 @@ pnpm dlx eas-cli build --platform android --profile preview
 ## 检查与回滚
 
 ```bash
-pnpm lint
-pnpm test
+pnpm check
 pnpm export:web
 pnpm export:android
 ```

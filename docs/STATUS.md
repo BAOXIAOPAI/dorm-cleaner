@@ -13,6 +13,10 @@
 
 Android 原生构建、固定私有体验签名和安装说明见 [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md)。浏览器测试不能替代真机验收：实体 Android 的首次安装、系统返回键、软键盘、安全区、通知权限，以及两台手机同时使用仍需实际体验。当前仍只有收到状态更新后的本地提醒，没有可靠的关闭 App 后远程推送。
 
+本版已产出 `hezhu-0.3.0-preview.apk`（独立包名、versionCode 3），原生构建源提交为 `08992f2bd1e3fc0fe295aa83623221fad6f380cf`，GitHub Actions 构建 [40826862920](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40826862920) 通过。已校验 v2/v3 签名、ZIP CRC、内置真实云端公开配置、三份字体与 arm64/arm32 运行库。签署 APK SHA-256 为 `e953a850fb3620e44850a5d9a7c214916f73ac1f3936a4a998eb13c8a64222ed`。普通室友发起投票、切换赞成/反对以及等待提交时禁用按钮，也已在真实云端测试宿舍操作通过。
+
+下载入口：[v0.3.0-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.0-preview.1)。这是私有仓库，需要有访问权限的 GitHub 账号；本机也保留 `dist/android-preview/hezhu-0.3.0-preview.apk`。
+
 ## 0.2.1：Supabase 已接通（2026-10-29）
 
 正式项目已完成建库、匿名登录和本地公开配置。三个独立客户端实际通过创建/加入、跨客户端实时投票、完成清洁、历史记录和权限保护验收。详情及下一次体验步骤见 [SUPABASE_SETUP.md](SUPABASE_SETUP.md)。两台实体手机的页面验收、APK 和原生通知仍待进行。

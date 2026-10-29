@@ -2,6 +2,12 @@
 
 当前路线使用 GitHub Actions 上的 Android SDK 原生构建，无需 EAS 登录。CI 只生成未签名 APK；私有体验签名留在本机，下载构建产物后签署，再把可安装 APK 提供给用户。
 
+## 0.3.0 下载与安装
+
+已签署版本：[v0.3.0-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.0-preview.1)。下载 `hezhu-0.3.0-preview.apk` 后传到 Android 手机安装，启动时不需要 Metro。首次进入创建自己的宿舍、记住邀请码/昵称/PIN，再让室友加入；云端协作需要联网。私有 GitHub 附件需要仓库访问权限，本机副本在 `dist/android-preview/`。
+
+原生构建：[40826862920](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40826862920)，源提交 `08992f2bd1e3fc0fe295aa83623221fad6f380cf`。本机已验证 APK v2/v3 签名、CRC、内置云端公开配置和字体/运行库；真机安装与系统交互仍待验收。附件的 `.build.json` 保留完整构建与签名来源。
+
 ## 范围
 
 - `DORM_ANDROID_PREVIEW=1` 由 `app.config.js` 选择独立包名 `com.dorm.cleaner.preview` 和“合住体验版”。正常构建继续使用原正式包名。

@@ -88,7 +88,9 @@ function sign(directory) {
   const out = path.join(ROOT, 'dist/android-preview', signedName);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const jar = path.join(dir, 'apksigner.jar');
-  run('java', ['-jar', jar, 'sign', '--ks', keystore, '--ks-key-alias', 'hezhu-preview', '--ks-pass', `file:${passwordFile}`, '--key-pass', `file:${passwordFile}`, '--out', out, path.join(dir, apkName)]);
+  // The key uses the keystore password. apksigner tries it by default; naming
+  // the same one-line file for --key-pass would consume a second line and fail.
+  run('java', ['-jar', jar, 'sign', '--ks', keystore, '--ks-key-alias', 'hezhu-preview', '--ks-pass', `file:${passwordFile}`, '--out', out, path.join(dir, apkName)]);
   const verification = run('java', ['-jar', jar, 'verify', '--verbose', '--print-certs', out]);
   const fingerprint = /Signer #1 certificate SHA-256 digest: ([0-9a-f]+)/i.exec(verification)?.[1]?.toLowerCase();
   if (!fingerprint) throw new Error('Signing certificate could not be verified');
