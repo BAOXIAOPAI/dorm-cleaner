@@ -90,14 +90,14 @@ export const ManageScreen: React.FC = () => {
   return <View style={styles.page}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refreshData} colors={[colors.accent]} tintColor={colors.accent} />}>
-      <PageHeading title="一起分担，轮着来" subtitle="按需轮值，没有固定打扫日。" action={isLeader ? <Button label="新建项目" icon={<Plus size={16} color={colors.surface} />} onPress={() => { setFormError(''); setAdding(true); }} /> : undefined} />
+      <PageHeading title="一起分担，轮着来" subtitle="按需轮值，没有固定打扫日。" action={isLeader && wide ? <Button label="新建项目" icon={<Plus size={16} color={colors.surface} />} onPress={() => { setFormError(''); setAdding(true); }} /> : undefined} />
       <View style={styles.summary}>
         <View style={styles.summaryNumbers}><View style={styles.stat}><Text style={styles.number}>{members.length}</Text><Text style={styles.meta}>位室友</Text></View><View style={styles.stat}><Text style={styles.number}>{tasks.length}</Text><Text style={styles.meta}>项清洁轮值</Text></View></View>
         <Text style={styles.summaryCopy}>{isLeader ? '你是舍长，可以新建项目和调整空闲项目的顺序。' : '顺序由舍长调整，本轮结束后自动轮到下一位。'}</Text>
       </View>
       <View style={[styles.columns, wide && styles.wideColumns]}>
         <View style={styles.mainColumn}>
-          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>轮值顺序</Text><Text style={styles.meta}>完成一轮，往后一步</Text></View>
+          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>轮值顺序</Text><View>{isLeader && !wide ? <Button label="新建项目" icon={<Plus size={16} color={colors.surface} />} onPress={() => { setFormError(''); setAdding(true); }} /> : <Text style={styles.meta}>完成一轮，往后一步</Text>}</View></View>
           {!tasks.length && <View style={styles.empty}><Text style={styles.emptyTitle}>还没有清洁项目</Text><Text style={styles.emptyCopy}>{isLeader ? '添加第一件清洁小事，室友就能一起轮值。' : '舍长添加项目后，这里会显示轮值顺序。'}</Text>{isLeader && <Button label="添加清洁项目" variant="secondary" onPress={() => setAdding(true)} />}</View>}
           {tasks.map((task) => <View key={task.id} style={styles.rosterSection}>
             <View style={styles.taskHeader}><Text style={styles.taskTitle}>{task.title}</Text>{isLeader && task.status === 'CLEAN' ? <Button label="调整顺序" variant="text" onPress={() => edit(task)} /> : <Text style={[styles.status, task.status !== 'CLEAN' && styles.activeStatus]}>{task.status === 'CLEAN' ? '目前整洁' : task.status === 'VOTING' ? '投票中' : '待打扫'}</Text>}</View>

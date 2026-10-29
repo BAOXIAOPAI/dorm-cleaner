@@ -57,7 +57,7 @@ export const Sheet: React.FC<{ visible: boolean; title: string; onClose: () => v
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width > 700;
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+  return <Modal visible={visible} transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={onClose} statusBarTranslucent>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.backdrop, wide && { justifyContent: 'center', padding: 24 }]}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
       <View accessibilityViewIsModal style={[s.sheet, { maxHeight: height - Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 16) }, wide && { maxWidth: 520, borderRadius: 18 }]}>

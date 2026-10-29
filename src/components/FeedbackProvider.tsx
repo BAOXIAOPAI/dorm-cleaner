@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../ui';
 import { colors as c, serif } from '../ui/theme';
 
@@ -28,13 +28,17 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
   const dialog = queue[0];
+  const closing = useRef(false);
+  useEffect(() => { closing.current = false; }, [dialog]);
   const close = (confirmed: boolean) => {
-    dialog?.resolve?.(confirmed);
+    if (!dialog || closing.current) return;
+    closing.current = true;
+    dialog.resolve?.(confirmed);
     setQueue((items) => items.slice(1));
   };
   return <FeedbackContext.Provider value={{ notify, confirm }}>
     {children}
-    <Modal visible={Boolean(dialog)} transparent animationType="fade" onRequestClose={() => close(false)}>
+    <Modal visible={Boolean(dialog)} transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={() => close(false)}>
       <View style={styles.backdrop}>
         <View style={styles.card} accessibilityViewIsModal>
           <Text style={styles.title} accessibilityRole="header">{dialog?.title}</Text>
