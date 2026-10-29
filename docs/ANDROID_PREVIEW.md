@@ -13,11 +13,11 @@
 
 当前锁文件安装 Expo 52.0.49 / React Native 0.76.7。官方 SDK 52 模板的工具链为 Gradle 8.10.2、AGP 8.6.0、Java 17、compile SDK 35、build-tools 35.0.0、target SDK 34、min SDK 24、NDK 26.1.10909125、Kotlin 1.9.25。
 
-Workflow 固定 `ubuntu-24.04`、Node 24.18.0、pnpm 11.5.1 和模板 `expo-template-bare-minimum@52.0.79`，避免 `ubuntu-latest` 或最新 Expo 模板在未来变化。GitHub runner 已预装 Android SDK 和许可；安装匹配的 NDK/CMake，不自动执行 `yes | sdkmanager --licenses`，也不注册新账号或接受新账户协议。
+Workflow 通过固定模板的官方 npm tarball 与 sha512 校验，再离线 prebuild。固定 `ubuntu-24.04`、Node 24.18.0、pnpm 11.5.1 和模板 `expo-template-bare-minimum@52.0.79`，避免 `ubuntu-latest` 或最新 Expo 模板在未来变化。GitHub runner 已预装 Android SDK 和许可；安装匹配的 NDK/CMake，不自动执行 `yes | sdkmanager --licenses`，也不注册新账号或接受新账户协议。
 
 ## GitHub 配置与触发
 
-仓库 Actions Variables 必须配置：
+仓库 Actions Variable 配置公开 URL，Actions Secret 配置同样公开的 publishable key（仅用于自动遮蔽构建日志，不改变其客户端公开属性）：
 
 ```text
 EXPO_PUBLIC_SUPABASE_URL
@@ -26,7 +26,7 @@ EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 
 只允许客户端公开 URL 与 publishable/anon key。不要填写 service-role、私有数据库连接、PIN 或私有签名。缺少配置会直接失败，避免出一个意外落入本机模式的“云端体验包”。这些公开变量会进入客户端包，不能作为秘密。
 
-`.github/workflows/android-preview.yml` 在 `codex/native-design` 分支 push 时运行，也声明 `workflow_dispatch`。GitHub 要求手动触发的 workflow 首先存在于默认分支；保持 main 不动时，首次采用分支 push 触发。并发构建只保留同一 ref 的最新一轮。
+`.github/workflows/android-preview.yml` 在 `codex/native-design` 分支 push 时运行，也声明 `workflow_dispatch`。GitHub 要求手动触发的 workflow 首先存在于默认分支；保持 main 不动时，首次采用分支 push 触发。并发构建只保留同一 ref 的最新一轮。SDK manager 从预装 SDK 的实际路径调用，不依赖 runner 的 PATH。
 
 CI 执行 frozen install → 类型/业务回归 → Expo prebuild（不重新安装依赖）→ 只移除生成 Gradle release 块的默认 debug 签名 → assembleRelease → 收集产物。`scripts/prepare-android-preview.cjs` 检查包名和签名结构；未知模板结构时失败，不宽泛替换 Gradle 配置。
 
