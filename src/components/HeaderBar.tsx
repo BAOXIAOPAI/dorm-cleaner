@@ -36,7 +36,7 @@ export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigati
   return <>
     <View style={[s.header, wide && { paddingHorizontal: 40, minHeight: 88 }]}><Brand compact={!wide} />{navigation}
       <View style={s.account}><Pressable accessibilityRole="button" accessibilityLabel="我的寝室" onPress={() => setPanel('room')} style={s.roomButton}><Text numberOfLines={1} style={s.roomName}>{currentDorm.name}</Text><ChevronDown size={13} color={c.muted} aria-hidden /></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={canSwitch ? `切换室友，当前${currentMember.name}` : `当前身份${currentMember.name}`} onPress={() => setPanel(canSwitch ? 'members' : 'room')} style={s.profile}><Avatar name={currentMember.name} color={currentMember.avatarColor} size={30} />{wide && <Text style={ui.meta}>{currentMember.name}</Text>}</Pressable></View>
+        <Pressable accessibilityRole="button" accessibilityLabel={canSwitch ? `切换室友，当前${currentMember.name}` : `当前身份${currentMember.name}`} onPress={() => setPanel(canSwitch ? 'members' : 'room')} style={s.profile}><Avatar name={currentMember.name} color={currentMember.avatarColor} size={30} />{wide && <Text numberOfLines={1} style={[ui.meta, { maxWidth: 100 }]}>{currentMember.name}</Text>}</Pressable></View>
     </View>
     <Sheet visible={panel === 'room'} title={currentDorm.name} onClose={() => setPanel(null)}>
       <Text style={ui.meta}>{members.length} 位室友 · {isMockMode ? canSwitch ? '本机演示' : '本机保存' : '云端协作'}</Text>

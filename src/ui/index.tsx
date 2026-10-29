@@ -25,8 +25,8 @@ export const Button: React.FC<ButtonProps> = ({ label, onPress, variant = 'prima
     onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={({ pressed }) => [s.button, variant === 'secondary' && s.secondary, variant === 'text' && s.textButton,
       variant === 'danger' && { backgroundColor: c.danger }, (disabled || loading) && s.disabled,
       pressed && { opacity: 0.7 }, focused && s.focus, style]}>
-    {loading ? <ActivityIndicator size="small" color={variant === 'primary' || variant === 'danger' ? c.surface : c.ink} /> : icon}
-    <Text style={[s.buttonLabel, (variant === 'secondary' || variant === 'text' || disabled) && { color: c.ink }]}>{label}</Text>
+    {loading ? <ActivityIndicator size="small" color={c.ink} /> : icon}
+    <Text style={[s.buttonLabel, (variant === 'secondary' || variant === 'text' || disabled || loading) && { color: c.ink }]}>{label}</Text>
   </Pressable>;
 };
 
