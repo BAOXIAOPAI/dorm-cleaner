@@ -2,7 +2,15 @@
 
 当前路线使用 GitHub Actions 上的 Android SDK 原生构建，无需 EAS 登录。CI 只生成未签名 APK；私有体验签名留在本机，下载构建产物后签署，再把可安装 APK 提供给用户。
 
-## 0.3.0 下载与安装
+## 0.3.1 下载与安装
+
+当前体验版本：[v0.3.1-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.1-preview.1)。下载 `hezhu-0.3.1-preview.apk`，使用与 0.3.0 相同的私有体验签名，versionCode 提高为 4，可覆盖升级。新寝室默认空任务，首页使用紧凑任务列表，主要操作保留在首屏。
+
+原生源提交 `86d317d52b491fbb615960d64a7961a07defc662`，[构建 40857184107](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40857184107) 通过。已验证 v2/v3 签名、原签名指纹一致、内置云端公开配置、三份字体、arm64/arm32 运行库和 CRC；真机安装与系统交互仍待反馈。
+
+SHA-256：`d39740c988efd2a2b817dcde5c92a76f83545cf4449bc7caa90e558de93bcabf`。详细操作见 [用户指南](USER_GUIDE.md)。
+
+## 历史版本 0.3.0
 
 已签署版本：[v0.3.0-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.0-preview.1)。下载 `hezhu-0.3.0-preview.apk` 后传到 Android 手机安装，启动时不需要 Metro。首次进入创建自己的宿舍、记住邀请码/昵称/PIN，再让室友加入；云端协作需要联网。私有 GitHub 附件需要仓库访问权限，本机副本在 `dist/android-preview/`。
 
@@ -55,7 +63,7 @@ Actions artifact 名为 `hezhu-android-unsigned-<version>-<commit>`，保存 14 
 node scripts/sign-android-preview.cjs /absolute/path/to/downloaded-artifact
 ```
 
-签署产物位于 `dist/android-preview/hezhu-0.3.0-preview.apk`，附有 `.sha256`、`.build.json` 和 `SIGNATURE.txt`。脚本要求输入目录只有一个 APK，文件名必须与构建说明中的版本及提交一致；输出名采用产物版本，来源 sidecar 保存完整提交、versionCode、源和签后 hash 与证书指纹，不受本机 checkout 版本影响。
+签署产物位于 `dist/android-preview/hezhu-<version>-preview.apk`，附有 `.sha256`、`.build.json` 和 `SIGNATURE.txt`。脚本要求输入目录只有一个 APK，文件名必须与构建说明中的版本及提交一致；输出名采用产物版本，来源 sidecar 保存完整提交、versionCode、源和签后 hash 与证书指纹，不受本机 checkout 版本影响。
 
 私有签名在项目下被 Git 忽略的 `.android-signing/`，目录权限 700、密钥和密码文件权限 600；不能提交或作为 Release 附件。应将整个目录另行安全备份；丢失签名后无法覆盖升级同包名的现有安装。
 
