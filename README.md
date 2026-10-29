@@ -8,6 +8,8 @@ React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务�
 
 ## 快速体验
 
+普通用户的安装、创建寝室、邀请室友和日常操作见 [用户指南](docs/USER_GUIDE.md)。
+
 使用 Node.js 24.18 和 pnpm 11.5.1：
 
 ```bash
