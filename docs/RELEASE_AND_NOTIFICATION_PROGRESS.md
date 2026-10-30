@@ -58,3 +58,7 @@
 - [GitHub 检查 40903560322](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560322)：通过，含一次迁移重复执行及真实 PostgreSQL 通知回归。
 - 下载页手机宽度布局、安装指南跳转、线上页面可访问已检查。实际手机下载安装、二维码扫码及原生检查更新交互仍需真机反馈。
 - 通知数据回归在隔离 CI 数据库完成，没有在真实寝室库执行测试。
+
+## 通知超时补充回归
+
+复核补充了客户端读取触发惰性超时的场景：超时必须记为系统事件，不能把刷新者记为裁决人并漏掉其发送意图。修复位于提交 `56e6e24a7106cfe56a10a7fc65af4c7f8b5b5daa`，新增 authenticated 读取路径的回归；[检查 40978348293](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40978348293)的业务、平台导出和 PostgreSQL 检查全部通过。此修复只影响尚未上线的通知迁移，APK 仍对应已验证的原生源提交。
