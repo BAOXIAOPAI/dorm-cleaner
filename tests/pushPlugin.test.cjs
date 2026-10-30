@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { applyAppGradle, applyProjectGradle, normalizeOptions, removeOptionalPermissions, applyMainApplication, configureClickReceiver, validateHuaweiClientConfiguration } = require('../plugins/withJPush.js');
 const app = "apply plugin: 'com.android.application'\nandroid {\n defaultConfig {\n  applicationId 'com.dorm.cleaner.preview'\n  manifestPlaceholders = [existing: 'keep']\n }\n}\ndependencies {\n implementation('com.facebook.react:react-android')\n}\n";
-const project = 'buildscript { repositories { google(); mavenCentral() } }\nallprojects { repositories { mavenCentral() } }\n';
+const project = "buildscript { repositories { google(); mavenCentral() } dependencies { classpath('com.android.tools.build:gradle') } }\nallprojects { repositories { mavenCentral() } }\n";
 const configured = { appKey: 'a'.repeat(24), honor: { appId: '12345' }, vivo: { appId: '456', appKey: 'vivo_key' }, huawei: { agconnectFile: './native-config/agconnect-services.json' } };
 test('unconfigured JPush builds with empty placeholders and preserves existing config', () => {
   const result = applyAppGradle(app, {});
@@ -29,6 +29,23 @@ test('vendor config is version-pinned, idempotent and can be removed', () => {
   const removed = applyAppGradle(a, {});
   assert.doesNotMatch(removed, /HONOR_APPID|VIVO_APPKEY|sdk.plugin|apply plugin: 'com.huawei.agconnect'/);
   assert.equal((removed.match(/implementation 'cn\.jiguang\.sdk:jpush:6\.3\.0'/g) || []).length, 1);
+});
+test('Huawei exposes the existing React Native AGP version without changing unconfigured builds', () => {
+  const rnDir = path.dirname(require.resolve('react-native/package.json'));
+  const pluginDir = path.dirname(require.resolve('@react-native/gradle-plugin/package.json', { paths: [rnDir] }));
+  const catalog = fs.readFileSync(path.join(pluginDir, 'gradle/libs.versions.toml'), 'utf8');
+  const agp = /^agp = "([0-9.]+)"$/m.exec(catalog)?.[1];
+  assert.equal(agp, '8.6.0');
+  const huawei = applyProjectGradle(project, configured);
+  assert.ok(huawei.includes(`classpath('com.android.tools.build:gradle:${agp}')`));
+  assert.equal(applyProjectGradle(huawei, configured), huawei);
+  assert.equal(applyProjectGradle(huawei, {}), project);
+  assert.equal(applyProjectGradle(project, {}), project);
+  const quoted = project.replace("classpath('com.android.tools.build:gradle')", 'classpath("com.android.tools.build:gradle")');
+  assert.equal(applyProjectGradle(applyProjectGradle(quoted, configured), {}), quoted);
+  const explicit = project.replace('com.android.tools.build:gradle\'', 'com.android.tools.build:gradle:8.6.0\'');
+  assert.equal(applyProjectGradle(applyProjectGradle(explicit, configured), {}), explicit);
+  assert.throws(() => applyProjectGradle(project.replace("classpath('com.android.tools.build:gradle')", ''), configured), /Android Gradle plugin declaration/);
 });
 test('bad keys and unknown templates fail instead of producing an unsafe binary', () => {
   assert.throws(() => normalizeOptions({ appKey: 'fake-key' }));

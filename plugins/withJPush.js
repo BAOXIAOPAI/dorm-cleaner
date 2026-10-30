@@ -3,6 +3,8 @@ const path = require('node:path');
 const { withAndroidManifest, withAppBuildGradle, withProjectBuildGradle, withMainApplication, withDangerousMod } = require('expo/config-plugins');
 
 const SDK_VERSION = '6.3.0';
+// The pinned React Native 0.76.7 Gradle catalog already resolves this version.
+const AGP_VERSION = '8.6.0';
 const OPTIONAL_PERMISSIONS = [
   'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'ACCESS_BACKGROUND_LOCATION',
   'READ_PHONE_STATE', 'READ_PHONE_NUMBERS', 'GET_TASKS', 'ACCESS_WIFI_STATE',
@@ -65,12 +67,26 @@ function applyAppGradle(contents, rawOptions) {
 }
 function applyProjectGradle(contents, rawOptions) {
   const o = normalizeOptions(rawOptions);
-  const result = withoutGenerated(contents, 'repositories');
+  let result = withoutGenerated(contents, 'repositories').replace(
+    /classpath\((['"])com\.android\.tools\.build:gradle:[0-9.]+\1\) \/\* @susu-jpush:agp-version \*\//g,
+    (_match, quote) => `classpath(${quote}com.android.tools.build:gradle${quote})`,
+  );
   const repos = [];
   if (o.huawei) repos.push("maven { url 'https://developer.huawei.com/repo/' }");
   if (o.honor) repos.push("maven { url 'https://developer.hihonor.com/repo' }");
   if (!repos.length) return result;
   if (!/\bbuildscript\s*\{/.test(result) || !/\ballprojects\s*\{/.test(result)) throw new Error('Unsupported project Gradle template');
+  if (o.huawei) {
+    // AGCP 1.9.1.301 reads the declared Dependency.version, not the resolved catalog.
+    // Make only Expo's existing versionless declaration explicit; preserve user-pinned versions.
+    const versionless = /classpath\((['"])com\.android\.tools\.build:gradle\1\)/g;
+    const declarations = [...result.matchAll(versionless)];
+    if (declarations.length === 1) result = result.replace(versionless, (_match, quote) =>
+      `classpath(${quote}com.android.tools.build:gradle:${AGP_VERSION}${quote}) /* @susu-jpush:agp-version */`);
+    else if (declarations.length || !/classpath\((['"])com\.android\.tools\.build:gradle:[^'"]+\1\)/.test(result)) {
+      throw new Error('Unsupported project Gradle template: expected one Android Gradle plugin declaration');
+    }
+  }
   const classpath = o.huawei ? "\n    dependencies { classpath 'com.huawei.agconnect:agcp:1.9.1.301' }" : '';
   return block('repositories', `buildscript {\n    repositories { google(); mavenCentral(); ${repos.join('; ')} }${classpath}\n}\nallprojects { repositories { ${repos.join('; ')} } }`) + result;
 }
