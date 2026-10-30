@@ -1,9 +1,12 @@
 import { IDataProvider } from './dataProvider';
 import { getSupabaseClient } from './supabaseClient';
 import { DormGroup, Member, Task, Poll, CleaningLog, VoteDecision } from '../types';
+import { diagnosticCode } from '../utils/diagnosticsCore';
 
 type DormDetails = { dorm: DormGroup; members: Member[]; tasks: Task[]; logs: CleaningLog[] };
 type Identity = { dorm: DormGroup; member: Member };
+const cloudError = (error: { message: string }, message = error.message) =>
+  Object.assign(new Error(message), { code: diagnosticCode(error) });
 
 export class SupabaseDataProvider implements IDataProvider {
   private get client() {
@@ -14,8 +17,8 @@ export class SupabaseDataProvider implements IDataProvider {
 
   private async rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const { data, error } = await this.client.rpc(name, args);
-    if (error) throw new Error(error.message);
-    if (!data) throw new Error('服务器未返回数据，请稍后重试');
+    if (error) throw cloudError(error);
+    if (!data) throw Object.assign(new Error('服务器未返回数据，请稍后重试'), { code: 'INVALID_RESPONSE' });
     // PIN 错误以业务结果返回，使数据库中的尝试次数和锁定时间能够提交。
     if (typeof data.error === 'string') throw new Error(data.error);
     return data as T;
@@ -29,11 +32,11 @@ export class SupabaseDataProvider implements IDataProvider {
     isCreating: boolean;
   }): Promise<Identity> {
     const { data, error } = await this.client.auth.getSession();
-    if (error) throw new Error(error.message);
+    if (error) throw cloudError(error);
     if (!data.session) {
       const result = await this.client.auth.signInAnonymously();
       if (result.error) {
-        throw new Error(`无法建立云端登录，请检查网络及 Supabase 匿名登录设置：${result.error.message}`);
+        throw cloudError(result.error, `无法建立云端登录，请检查网络及 Supabase 匿名登录设置：${result.error.message}`);
       }
     }
     return this.rpc<Identity>('join_or_create_dorm', {
@@ -47,13 +50,13 @@ export class SupabaseDataProvider implements IDataProvider {
 
   async restoreSession(session: { dormId: string; memberId: string }): Promise<Identity | null> {
     const { data, error } = await this.client.auth.getSession();
-    if (error) throw new Error(error.message);
+    if (error) throw cloudError(error);
     if (!data.session) return null;
     // 查询同时受 RLS 和 auth_user_id 过滤保护，不使用 PIN 重放登录。
     const result = await this.client.from('members').select('id')
       .eq('id', session.memberId).eq('dorm_id', session.dormId)
       .eq('auth_user_id', data.session.user.id).maybeSingle();
-    if (result.error) throw new Error(result.error.message);
+    if (result.error) throw cloudError(result.error);
     if (!result.data) return null;
     const details = await this.getDormDetails(session.dormId);
     const member = details.members.find((item) => item.id === session.memberId);
@@ -62,7 +65,7 @@ export class SupabaseDataProvider implements IDataProvider {
 
   async logout(): Promise<void> {
     const { error } = await this.client.auth.signOut({ scope: 'local' });
-    if (error) throw new Error(error.message);
+    if (error) throw cloudError(error);
   }
 
   getDormDetails(dormId: string): Promise<DormDetails> {

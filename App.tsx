@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StatusBar, StyleSheet, Text as NativeText, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -6,11 +6,13 @@ import { CheckSquare, Users, History } from 'lucide-react-native';
 import { FeedbackProvider } from './src/components/FeedbackProvider';
 import { HeaderBar } from './src/components/HeaderBar';
 import { DormProvider, useDorm } from './src/context/DormContext';
+import { NotificationProvider } from './src/context/NotificationContext';
+import { DiagnosticsControl } from './src/components/DiagnosticsControl';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ManageScreen } from './src/screens/ManageScreen';
 import { LogsScreen } from './src/screens/LogsScreen';
 import { JoinDormScreen } from './src/screens/JoinDormScreen';
-import { requestNotificationPermission } from './src/utils/notification';
+import { installGlobalDiagnosticCapture, recordDiagnostic } from './src/utils/diagnostics';
 import { Text } from './src/ui';
 import { colors as c } from './src/ui/theme';
 
@@ -24,17 +26,20 @@ const AppContent = () => {
   const { currentDorm, currentMember, isBootstrapping, error, refreshData } = useDorm();
   const [tab, setTab] = useState<Tab>('HOME');
   const [manageCreate, setManageCreate] = useState(false);
+  const [focus, setFocus] = useState<{ taskId: string; pollId: string; request: number } | null>(null);
+  const openTask = useCallback((taskId: string, pollId: string) => {
+    setManageCreate(false); setTab('HOME'); setFocus(value => ({ taskId, pollId, request: (value?.request || 0) + 1 }));
+  }, []);
   const openTab = (next: Tab) => { setManageCreate(false); setTab(next); };
   const wide = useWindowDimensions().width >= 900;
-  useEffect(() => { if (currentMember) void requestNotificationPermission(); }, [currentMember?.id]);
-  useEffect(() => setTab('HOME'), [currentDorm?.id]);
+  useEffect(() => { setTab('HOME'); setFocus(null); }, [currentDorm?.id, currentMember?.id]);
   if (isBootstrapping) return <View style={s.loading}><ActivityIndicator color={c.accent} /><Text style={s.loadingText}>正在恢复寝室记录…</Text></View>;
   if (!currentDorm || !currentMember) return <SafeAreaView style={s.safe}><JoinDormScreen /></SafeAreaView>;
   return <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
-    <HeaderBar navigation={wide ? <View style={s.topNav}>{destinations.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => openTab(item.id)} style={[s.topTab, tab === item.id && s.topActive]}><Text style={{ color: tab === item.id ? c.ink : c.muted, fontSize: 14 }}>{item.label}</Text></Pressable>)}</View> : undefined} />
+    <HeaderBar onOpenTask={openTask} navigation={wide ? <View style={s.topNav}>{destinations.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => openTab(item.id)} style={[s.topTab, tab === item.id && s.topActive]}><Text style={{ color: tab === item.id ? c.ink : c.muted, fontSize: 14 }}>{item.label}</Text></Pressable>)}</View> : undefined} />
     {Boolean(error) && <Pressable accessibilityRole="button" onPress={refreshData} style={s.error}><Text style={s.errorText}>{error} · 点击重试</Text></Pressable>}
     <View style={{ flex: 1, minHeight: 0 }}>
-      {tab === 'HOME' && <HomeScreen onOpenManage={(create = false) => { setManageCreate(create); setTab('MANAGE'); }} />}
+      {tab === 'HOME' && <HomeScreen focus={focus} onOpenManage={(create = false) => { setManageCreate(create); setTab('MANAGE'); }} />}
       {tab === 'MANAGE' && <ManageScreen initialCreate={manageCreate} />}
       {tab === 'LOGS' && <LogsScreen />}
     </View>
@@ -49,12 +54,24 @@ const FontGate: React.FC<{ retry: () => void }> = ({ retry }) => {
     HezhuSerifMedium: require('./assets/fonts/HezhuSerifMedium.ttf'),
     InstrumentSans: require('./assets/fonts/InstrumentSans.ttf'),
   });
+  useEffect(() => { if (error) void recordDiagnostic('startup', error); }, [error]);
   if (!ready) return <View style={s.loading}><ActivityIndicator color={c.accent} /><NativeText style={s.loadingText}>{error ? '字体未能加载，寝室数据仍保留。' : '正在准备苏宿…'}</NativeText>{Boolean(error) && <Pressable accessibilityRole="button" onPress={retry} style={s.retry}><NativeText>重新加载</NativeText></Pressable>}</View>;
-  return <FeedbackProvider><DormProvider><AppContent /></DormProvider></FeedbackProvider>;
+  return <DormProvider><NotificationProvider><AppContent /></NotificationProvider></DormProvider>;
 };
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode; retry: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { void recordDiagnostic('runtime', error, { fatal: true }); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <SafeAreaView style={s.loading}><NativeText style={s.loadingText}>页面遇到问题，寝室数据仍保留。</NativeText><Pressable accessibilityRole="button" onPress={this.props.retry} style={s.retry}><NativeText>重新打开</NativeText></Pressable><DiagnosticsControl /></SafeAreaView>;
+  }
+}
 export default function App() {
   const [attempt, setAttempt] = useState(0);
-  return <SafeAreaProvider><StatusBar barStyle="dark-content" backgroundColor={c.paper} /><FontGate key={attempt} retry={() => setAttempt(value => value + 1)} /></SafeAreaProvider>;
+  useEffect(installGlobalDiagnosticCapture, []);
+  const retry = () => setAttempt(value => value + 1);
+  return <SafeAreaProvider><StatusBar barStyle="dark-content" backgroundColor={c.paper} /><FeedbackProvider><AppErrorBoundary key={attempt} retry={retry}><FontGate retry={retry} /></AppErrorBoundary></FeedbackProvider></SafeAreaProvider>;
 }
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: c.paper }, loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.paper, padding: 24 },

@@ -4,6 +4,9 @@ import { DormGroup, Member, Task, CleaningLog, VoteDecision, Poll } from '../typ
 import { getDataProvider, isSupabaseConfigured } from '../api';
 import { StorageService } from '../utils/storage';
 import { sendLocalCleaningNotification } from '../utils/notification';
+import { bindDiagnosticRecorder, setDiagnosticIdentity } from '../utils/diagnostics';
+import type { DiagnosticCategory } from '../utils/diagnosticsCore';
+import { startRemotePushSession, stopRemotePushSession } from '../utils/pushRuntime';
 import { activateIdentity, logoutIdentity, SessionLifecycle } from './sessionLifecycle';
 
 type Identity = { dorm: DormGroup; member: Member };
@@ -58,13 +61,14 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updatedMember = details.members.find((item) => item.id === member.id);
     if (!updatedMember) throw new Error('当前身份已失效，请退出后重新登录');
     identityRef.current = { dorm: details.dorm, member: updatedMember };
+    setDiagnosticIdentity({ mode: isMockMode ? 'mock' : 'cloud', dormId: details.dorm.id, memberId: updatedMember.id });
     setCurrentDorm(details.dorm); setCurrentMember(updatedMember);
     setMembers(details.members); setTasks(details.tasks); setLogs(details.logs); setError(sessionWarning.current);
     const nextPending = new Set<string>();
     for (const task of details.tasks) {
       if (task.status !== 'PENDING_CLEAN') continue;
       nextPending.add(task.id);
-      if (!notify || pendingTasks.current.has(task.id)) continue;
+      if (!isMockMode || !notify || pendingTasks.current.has(task.id)) continue;
       const target = task.rosters[task.currentRosterIndex];
       // 本地提醒仅发给当班人。群通知应由服务器统一发送。
       if (target?.memberId === updatedMember.id) {
@@ -72,7 +76,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     pendingTasks.current = nextPending;
-  }, []);
+  }, [isMockMode]);
 
   const refreshData = useCallback(async () => {
     if (identityTransition.current) return;
@@ -80,17 +84,20 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!identity) return;
     const version = generation.current;
     const request = ++refreshSequence.current;
+    const record = bindDiagnosticRecorder();
     setPendingRequests((count) => count + 1);
     try {
       const details = await provider.getDormDetails(identity.dorm.id);
       if (version === generation.current && request === refreshSequence.current) applyDetails(details, identity.member, true);
     } catch (err) {
+      void record('sync', err);
       if (version === generation.current && request === refreshSequence.current) setError(messageOf(err));
     } finally { setPendingRequests((count) => count - 1); }
   }, [provider, applyDetails]);
 
   const clearIdentity = useCallback(() => {
     identityRef.current = null; pendingTasks.current.clear(); sessionWarning.current = null;
+    setDiagnosticIdentity(null);
     setCurrentDorm(null); setCurrentMember(null); setMembers([]); setTasks([]); setLogs([]); setError(null);
   }, []);
 
@@ -101,12 +108,23 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionWarning.current = null;
       applyDetails(details, identity.member, false);
     },
-    restore: (identity) => provider.restoreSession({ dormId: identity.dorm.id, memberId: identity.member.id }),
+    restore: async (identity) => {
+      const record = bindDiagnosticRecorder();
+      try { return await provider.restoreSession({ dormId: identity.dorm.id, memberId: identity.member.id }); }
+      catch (err) { void record('auth', err); throw err; }
+    },
     clear: clearIdentity,
-    persist: (identity) => StorageService.saveSession({
-      dormId: identity.dorm.id, memberId: identity.member.id, mode: isMockMode ? 'mock' : 'cloud',
-    }),
-    clearPersisted: () => StorageService.clearSession(),
+    persist: async (identity) => {
+      const record = bindDiagnosticRecorder();
+      try {
+        await StorageService.saveSession({ dormId: identity.dorm.id, memberId: identity.member.id, mode: isMockMode ? 'mock' : 'cloud' });
+      } catch (err) { void record('storage', err, { code: 'STORAGE' }); throw err; }
+    },
+    clearPersisted: async () => {
+      const record = bindDiagnosticRecorder();
+      try { await StorageService.clearSession(); }
+      catch (err) { void record('storage', err, { code: 'STORAGE' }); throw err; }
+    },
     persistenceFailed: () => {
       sessionWarning.current = '已进入但未能保存登录状态，下次请重新登录';
       setError(sessionWarning.current);
@@ -128,6 +146,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     identityTransition.current = true;
     generation.current++;
     setIsBootstrapping(true); setError(null);
+    const record = bindDiagnosticRecorder();
     try {
       const saved = await StorageService.getSession();
       if (saved?.mode === (isMockMode ? 'mock' : 'cloud')) {
@@ -136,6 +155,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
         else await StorageService.clearSession();
       }
     } catch (err) {
+      void record('startup', err);
       // 网络或存储故障时保留会话，允许重试，避免被静默登出。
       setError(messageOf(err));
     } finally { identityTransition.current = false; setIsBootstrapping(false); }
@@ -155,7 +175,9 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const joinOrCreateDorm = async (params: JoinParams) => {
     beginIdentityTransition();
     setPendingRequests((count) => count + 1);
+    const record = bindDiagnosticRecorder();
     try { await activate(await provider.joinOrCreateDorm(params)); }
+    catch (err) { void record('auth', err); throw err; }
     finally { identityTransition.current = false; setPendingRequests((count) => count - 1); }
   };
   const switchDemoMember = async (nextMemberId: string) => {
@@ -163,14 +185,31 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!isMockMode || !identity || !provider.switchDemoMember) throw new Error('当前宿舍不支持演示身份切换');
     beginIdentityTransition();
     setPendingRequests((count) => count + 1);
+    const record = bindDiagnosticRecorder();
     try { await activate(await provider.switchDemoMember(identity.dorm.id, nextMemberId)); }
+    catch (err) { void record('auth', err); throw err; }
     finally { identityTransition.current = false; setPendingRequests((count) => count - 1); }
   };
   const logout = async () => {
     beginIdentityTransition();
     setPendingRequests((count) => count + 1);
+    const record = bindDiagnosticRecorder();
     try {
-      await logoutIdentity(sessionLifecycle, identityRef.current, async () => { await provider.logout?.(); });
+      await logoutIdentity(sessionLifecycle, identityRef.current, async () => {
+        if (!isMockMode) {
+          try { await stopRemotePushSession(); }
+          catch (err) { void record('notification', err); }
+        }
+        await provider.logout?.();
+      });
+    } catch (err) {
+      void record('auth', err);
+      const restored = identityRef.current;
+      if (!isMockMode && restored) {
+        void startRemotePushSession({ dormId: restored.dorm.id, memberId: restored.member.id })
+          .catch((pushError) => { void record('notification', pushError); });
+      }
+      throw err;
     } finally { identityTransition.current = false; setPendingRequests((count) => count - 1); }
   };
   const requireIdentity = () => {
@@ -178,27 +217,36 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!identityRef.current) throw new Error('请先进入宿舍');
     return identityRef.current;
   };
+  const runMutation = async (category: DiagnosticCategory, operation: () => Promise<unknown>) => {
+    const record = bindDiagnosticRecorder();
+    try { await operation(); }
+    catch (err) { void record(category, err); throw err; }
+    await refreshData();
+  };
   const startDirtyPoll = async (taskId: string, reason?: string) => {
     const { dorm, member } = requireIdentity();
-    await provider.createPoll({ dormId: dorm.id, taskId, initiatorId: member.id, reason }); await refreshData();
+    await runMutation('poll', () => provider.createPoll({ dormId: dorm.id, taskId, initiatorId: member.id, reason }));
   };
   const castVote = async (pollId: string, decision: VoteDecision) => {
-    await provider.castVote({ pollId, memberId: requireIdentity().member.id, decision }); await refreshData();
+    const { member } = requireIdentity();
+    await runMutation('poll', () => provider.castVote({ pollId, memberId: member.id, decision }));
   };
   const leaderResolvePoll = async (pollId: string, approve: boolean) => {
     const { member } = requireIdentity();
     if (member.role !== 'LEADER') throw new Error('只有舍长可以裁决投票');
-    await provider.leaderForceResolvePoll({ pollId, leaderId: member.id, approve }); await refreshData();
+    await runMutation('poll', () => provider.leaderForceResolvePoll({ pollId, leaderId: member.id, approve }));
   };
   const completeCleaning = async (taskId: string, note?: string) => {
-    await provider.completeCleaning({ taskId, memberId: requireIdentity().member.id, note }); await refreshData();
+    const { member } = requireIdentity();
+    await runMutation('task', () => provider.completeCleaning({ taskId, memberId: member.id, note }));
   };
   const createTask = async (title: string, description: string, rosterMemberIds: string[]) => {
     const { dorm, member } = requireIdentity();
-    await provider.createTask({ dormId: dorm.id, actorId: member.id, title, description, rosterMemberIds }); await refreshData();
+    await runMutation('task', () => provider.createTask({ dormId: dorm.id, actorId: member.id, title, description, rosterMemberIds }));
   };
   const updateRoster = async (taskId: string, memberIdsInOrder: string[]) => {
-    await provider.updateTaskRoster(taskId, memberIdsInOrder, requireIdentity().member.id); await refreshData();
+    const { member } = requireIdentity();
+    await runMutation('task', () => provider.updateTaskRoster(taskId, memberIdsInOrder, member.id));
   };
 
   return <DormContext.Provider value={{

@@ -13,6 +13,7 @@ import {
 import { ArrowRight } from 'lucide-react-native';
 import { useDorm } from '../context/DormContext';
 import { useFeedback } from '../components/FeedbackProvider';
+import { DiagnosticsControl } from '../components/DiagnosticsControl';
 import { Brand, Button, Text } from '../ui';
 import { colors, fonts, serif } from '../ui/theme';
 
@@ -257,6 +258,7 @@ export const JoinDormScreen: React.FC = () => {
             <Text style={styles.privacyHint}>
               {isMockMode ? '本机保存 · 重启可恢复 · 设备之间不共享' : '云端协作 · 无需手机号 · 请保管好邀请码与 PIN'}
             </Text>
+            <DiagnosticsControl />
           </View>
         </View>
       </ScrollView>

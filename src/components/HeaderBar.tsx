@@ -6,8 +6,10 @@ import { useFeedback } from './FeedbackProvider';
 import { Avatar, Brand, Button, Sheet, Text, ui } from '../ui';
 import { colors as c, serif } from '../ui/theme';
 import { AppUpdateControl } from './AppUpdateControl';
+import { DiagnosticsControl } from './DiagnosticsControl';
+import { NotificationCenter } from './NotificationCenter';
 
-export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigation }) => {
+export const HeaderBar: React.FC<{ navigation?: React.ReactNode; onOpenTask: (taskId: string, pollId: string) => void }> = ({ navigation, onOpenTask }) => {
   const { currentDorm, currentMember, members, isMockMode, isLoading, refreshData, switchDemoMember, logout } = useDorm();
   const { confirm, notify } = useFeedback();
   const [panel, setPanel] = useState<'room' | 'members' | 'rules' | null>(null);
@@ -35,7 +37,7 @@ export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigati
     finally { lock.current = false; }
   };
   return <>
-    <View style={[s.header, wide && { paddingHorizontal: 40, minHeight: 88 }]}><Brand compact={!wide} />{navigation}
+    <View style={[s.header, wide && { paddingHorizontal: 40, minHeight: 88 }]}><Brand compact={!wide} />{navigation}<NotificationCenter onOpenTask={onOpenTask} />
       <View style={s.account}><Pressable accessibilityRole="button" accessibilityLabel="我的寝室" onPress={() => setPanel('room')} style={s.roomButton}><Text numberOfLines={1} style={s.roomName}>{currentDorm.name}</Text><ChevronDown size={13} color={c.muted} aria-hidden /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={canSwitch ? `切换室友，当前${currentMember.name}` : `当前身份${currentMember.name}`} onPress={() => setPanel(canSwitch ? 'members' : 'room')} style={s.profile}><Avatar name={currentMember.name} color={currentMember.avatarColor} size={30} />{wide && <Text numberOfLines={1} style={[ui.meta, { maxWidth: 100 }]}>{currentMember.name}</Text>}</Pressable></View>
     </View>
@@ -47,6 +49,7 @@ export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigati
       <Button label={isLoading ? '正在更新…' : '刷新寝室记录'} variant="text" disabled={isLoading} onPress={() => { void refreshData(); }} icon={<RefreshCw size={16} color={c.ink} />} />
       {canSwitch && <Button label="切换演示室友" variant="text" onPress={() => setPanel('members')} />}
       <AppUpdateControl />
+      <DiagnosticsControl />
       <View style={ui.rule} /><Button label="退出当前身份" variant="secondary" onPress={exit} icon={<LogOut size={16} color={c.ink} />} />
     </Sheet>
     <Sheet visible={panel === 'members'} title="换个室友，体验一下" onClose={() => setPanel(null)}>
@@ -61,12 +64,12 @@ export const HeaderBar: React.FC<{ navigation?: React.ReactNode }> = ({ navigati
         ['一轮结束，再往后轮', '投票中与待打扫时冻结当班人和轮值。仅当班人或舍长可确认完成；记录归实际当班人，之后轮到下一位。'],
         ['大家有时间考虑', '投票可改选，24 小时未通过则结束。新加入的室友从下一轮参与，未通过或过期不推进排班。'],
       ].map(([title, copy]) => <View key={title} style={{ marginVertical: 12 }}><Text style={{ fontSize: 15, marginBottom: 8 }}>{title}</Text><Text style={ui.meta}>{copy}</Text></View>)}
-      <Text style={[ui.meta, { marginTop: 16 }]}>当前提醒仅在 App 收到任务更新后触发。关闭 App 后暂不提供可靠的远程推送。</Text>
+      <Text style={[ui.meta, { marginTop: 16 }]}>云端寝室的投票、结果和完成动态保存在消息中。系统通知需使用配置了推送通道的安卓安装包，并在消息页开启。</Text>
     </Sheet>
   </>;
 };
 const s = StyleSheet.create({
-  header: { width: '100%', maxWidth: 1280, alignSelf: 'center', minHeight: 72, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  header: { width: '100%', maxWidth: 1280, alignSelf: 'center', minHeight: 72, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, zIndex: 10 },
   account: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }, roomButton: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48, paddingHorizontal: 6, flexShrink: 1 }, roomName: { fontSize: 12, maxWidth: 160 },
   profile: { minHeight: 48, minWidth: 48, paddingHorizontal: 6, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }, invite: { marginVertical: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   detailRow: { minHeight: 56, flexDirection: 'row', justifyContent: 'space-between', gap: 16, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.line, marginBottom: 16 },
