@@ -2,9 +2,15 @@
 
 当前路线使用 GitHub Actions 上的 Android SDK 原生构建，无需 EAS 登录。CI 只生成未签名 APK；私有体验签名留在本机，下载构建产物后签署，再把可安装 APK 提供给用户。
 
-## 0.3.4 候选版：构建中，尚未公开发布
+## 0.3.4：消息与诊断日志已发布
 
-源码版本为 0.3.4 / versionCode 7，消息中心、主动诊断上传及推送设备生命周期已接入；SDK 编译类路径、厂商 Activity 点击恢复及华为最小公开配置均已接入。`356331c` 将 Expo 原有 AGP 8.6.0 版本显式声明，解决 AGCP 无法识别间接版本的问题。[检查流水线](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41080027260)通过，[原生构建](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41080027208)进行中。尚未生成并公开发布可交付的新签署 APK，下载站仍提供下述 0.3.3。
+源码版本为 0.3.4 / versionCode 7，消息中心、主动诊断上传及推送设备生命周期已接入；SDK 编译类路径、厂商 Activity 点击恢复及华为最小公开配置均已接入。`356331c` 将 Expo 原有 AGP 8.6.0 版本显式声明，解决 AGCP 无法识别间接版本的问题。[检查流水线](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41080027260)和[原生构建](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41080027208)均通过。
+
+最终提交 `b26071a` 和版本标签 `v0.3.4-preview.1` 已推送；[检查 41088987402](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41088987402)与[原生构建 41088987774](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41088987774)通过。最终 APK 已使用原证书签署，版本 0.3.4 / code 7、包名、v2/v3 签名、云端公开参数、华为资源与接收器、字体、ABI 和 ZIP CRC 均通过本机检查。大小 64,846,519 字节，SHA-256 为 `9d73b708b0407f4a0806002b1412e68acb21194616982291aba55970d3f54609`。
+
+首次签名产物未通过中央目录检查，没有分发；重新运行既有签署脚本后，独立签名、ZIP CRC、版本及摘要核验通过。原因未确认，不归因为特定 JDK 缺陷。最终公开远端 APK 的 SHA-256 与上述本机值一致。
+
+[固定下载页](https://susu-android-download.qyy197.chatgpt.site/)及[公开发行页](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.4-preview.1)已上线；下载站版本 3、源码 `6587a02e93c8b0464610b01e6f43e72970da5796`。线上清单通过应用解析函数检查：旧 code 6 可升级，当前 code 7 不重复提示。私有 Release 保留源码标签、校验值、来源及指南，链接同一公开 APK；0.3.3 继续保留回滚。
 
 真实 Supabase 已部署消息、诊断、定时结算与一次性鉴权，`push-dispatch` v2 的 CID 凭据预检通过；这不等于手机推送验收。派发仍关闭、模式为空，华为客户端最小公开配置已准备，极光华为凭据已保存、通道已启用并刷新核对，荣耀 / vivo 企业资质当前不具备。构建完成后仍需实体手机的厂商 Token、权限、锁屏、进程退出、通知点击及覆盖升级验收，见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
 
@@ -98,7 +104,7 @@ java -jar apksigner.jar verify --verbose --print-certs hezhu-preview.apk
 
 密码应从受限文件、stdin 或专用环境变量读取，不直接放到命令参数/日志。keystore 及密码必须保持 Git 忽略并安全备份，不能每次重新生成；同包名覆盖升级依赖同一签名。签署后不要再改 APK。正式发行包应有独立且长期管理的生产签名和发行流程。
 
-私有仓库的 Actions artifact 下载需要仓库访问权；给手机体验的最终签署 APK应另行作为已授权的私有 GitHub Release 附件备份，或提供本地文件。不要把 artifact 页面当作公开直链。
+私有仓库的 Actions artifact 下载需要仓库访问权，仅供构建与签署流程使用。给手机体验的最终签署 APK 发布到公开发行仓库；私有 Release 保留源码标签、校验值、来源及指南并链接该 APK。室友无需私有仓库权限，不要把未签署 artifact 页面当作公开安装入口。
 
 ## 代码回滚与手机覆盖升级
 

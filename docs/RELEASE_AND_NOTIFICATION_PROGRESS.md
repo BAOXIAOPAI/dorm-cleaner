@@ -1,13 +1,13 @@
 # 下载分发与通知实施记录
 
-更新：2026-10-30。安装包、源码候选版和云端部署分别记录。
+更新：2026-10-31。安装包、源码和云端部署分别记录。
 
 ## 当前状态
 
 | 部分 | 实际状态 |
 | --- | --- |
-| 公开下载与已发版本 | 仍为 0.3.3 / versionCode 6；下载页未切换新版 |
-| 客户端源码候选版 | 0.3.4 / versionCode 7；当前源提交 `356331c`；原生类路径、通知点击、华为公开配置及 AGCP 兼容修复已推送；检查通过，原生 APK 构建中 |
+| 公开下载与已发版本 | 0.3.4 / versionCode 7；公开 Release、固定下载页及用户指南已上线，远端 APK 摘要与本机一致 |
+| 客户端源码 | `b26071a` 与版本标签已推送；93 项检查、平台导出、隔离数据库及最终原生构建通过；原证书签署 APK 已核验 |
 | 真实 Supabase | 已部署通知基础、设备登记、发送队列及诊断报告；个人消息 RLS 与 Realtime 已接通 |
 | 发送函数 | `push-dispatch` v2 为 ACTIVE；一次性 HMAC 鉴权已部署；发送仍为 `false`、模式为 `null`，不派发消息 |
 | 极光 | 真实 AppKey / MasterSecret 已配置，凭据预检实际返回 `valid=true`；仅调用 CID GET，没有发送推送 |
@@ -16,7 +16,15 @@
 | Cron | 三个任务已上线；两个分钟任务均已有至少 10 次成功记录，清理入口已手动执行成功 |
 | 原生后台通知 | 尚未经实体手机、锁屏、退出 App 或进程被杀场景验收 |
 
-## 固定入口与已发布的 0.3.3
+## 0.3.4 发布结果
+
+[固定下载页](https://susu-android-download.qyy197.chatgpt.site/)已切换到 0.3.4。[公开 Release](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.4-preview.1)提供 APK、SHA-256、构建来源及用户指南。APK 为 64,846,519 字节，SHA-256 `9d73b708b0407f4a0806002b1412e68acb21194616982291aba55970d3f54609`，GitHub 远端 digest 一致。[私有 Release](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.4-preview.1)将源码标签固定在 `b26071aac5d88e8cb68717c8ec48fd2336fe06a7`，保存来源、校验值及指南，链接同一公开 APK，不重复存储大文件。
+
+[检查流水线 41088987402](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41088987402)及[原生构建 41088987774](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41088987774)通过。APK 的 v2/v3 签名、原证书指纹、版本、包名、云端配置、推送接收器及 SDK、AGCP 资源、字体、ABI 和 ZIP CRC 已检查；华为加密配置的实际 Token 注册不属于静态验证结论。
+
+下载站源码 `6587a02e93c8b0464610b01e6f43e72970da5796`、保存版本 3、部署 `appgdep_6ae4cda028f8819195fd904ca2904231` 成功，原公开访问范围和网址不变。线上 `latest.json` 与本机清单相等，并通过应用解析函数验证：code 6 可升级，code 7 不重复提示。浏览器已实际检查新版页面显示 0.3.4、61.8 MB、正确下载链接、日志说明和后台派发关闭提示。
+
+## 固定入口与历史 0.3.3
 
 - [苏宿安卓下载页](https://susu-android-download.qyy197.chatgpt.site)：公开安装包、说明、安装指南、分享及二维码。下载站独立源码在 `download_site/`，项目 ID 在其 `.openai/hosting.json`，复用现有站点。
 - [公开发行仓库](https://github.com/BAOXIAOPAI/susu-downloads)只保存发行资料；[v0.3.3-preview.1](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.3-preview.1)和[私有回滚备份](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.3-preview.1)同时保留。
@@ -24,7 +32,7 @@
 - APK 大小 61,947,426 字节，SHA-256：`9b725ae6158f8c4afe3adef638d85bd7bb9e55f1e600b3ecbc0a049289952c62`，两处远程资产 digest 与本机一致。
 - 0.3.3 源码 `5c0d5bea81e08413a708d407fcf5b17d7c19d499`，[原生构建 40903560278](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560278)及[检查 40903560322](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560322)通过。原签名、来源、ZIP、版本、字体及 ABI 已静态核验；实体手机安装与覆盖升级仍需反馈。
 
-下载站线上版本 2 对应独立源码 `16664e6720ad507b6b4c41d1419336b848fef6b0`。线上清单已用无登录 Android User-Agent 和应用解析函数核验；旧 code 5 可升级，当前 code 6 不重复提示。线上后端的新消息不会自动给旧 APK 增加消息界面。
+0.3.3 发布时，下载站版本 2 对应独立源码 `16664e6720ad507b6b4c41d1419336b848fef6b0`。当时线上清单已用无登录 Android User-Agent 和应用解析函数核验；旧 code 5 可升级，code 6 不重复提示。线上后端的新消息不会自动给旧 APK 增加消息界面。
 
 ## 真实云端部署与备份
 
@@ -75,7 +83,7 @@
 
 已清理客户端 Realtime 并退出会话，管理员随后严格按受限清单 `dist/backups/notification-cloud-ca483a46392f0e0b.json` 删除本次合成宿舍、四个 Auth 用户及关联报告 / 设备。精确目标的剩余数量均为 0，没有扩大清理范围；清单保留作操作记录。
 
-## 客户端候选版与日志
+## 客户端与日志
 
 0.3.4 源码提供“消息”、最近 50 条个人消息、未读数、前台提醒及打开任务。初次同步不重放旧消息，多路径到达去重。设备绑定使用当前身份；退出时先停本机推送并尝试注销，再退出 Auth，离线注销失败会记录。
 
@@ -93,11 +101,13 @@ AGC 项目为 `100000000000000000`，Android AppID 为 `100000003`，应用使�
 
 ## 剩余上线条件
 
+先前审批与连接问题已恢复，源码、签署 APK、用户指南及固定下载页现已发布。公开 Release ID 为 `429270295`，私有回滚 Release ID 为 `429269641`。最终 APK 上传完成且远端摘要一致后才部署下载页。仍未开启正式后台派发，以下是下一阶段的真机验收条件。
+
 1. 华为极光后台配置已保存并核对；继续观察消息分类审核，安装新版验证厂商 Token 注册，再配置测试设备派发。
 2. 荣耀、vivo（iQOO）所需企业资质当前不具备，不能靠个人注册或测试模式解除限制；后续路线见[极光配置说明](JPUSH_SETUP.md)，不把这些机型写成已覆盖。
-3. 候选 APK 原生构建、签名和来源核验后，验证实体手机权限、前台、后台、锁屏、退出 App、换机、离线恢复和点击通知。供应商接受请求不等于设备送达或已读。
+3. 最终构建 `41088987774`、原签名、APK 静态核验及发布已完成；继续验证实体手机权限、前台、后台、锁屏、退出 App、换机、离线恢复和点击通知。供应商接受请求不等于设备送达或已读。
 4. 厂商及设备验收通过后单独启用新事件发送；启用会退休先前 `held` 消息，不直接补发历史队列。
-5. 新的签署 APK 先上传公开与私有 Release，最后更新固定下载页及版本清单；在此之前下载页仍为 0.3.3。
+5. 0.3.3 及其来源继续保留用于回滚；不通过卸载来处理覆盖升级问题，以免丢失本机身份和记录。
 
 ## 发布与回退
 

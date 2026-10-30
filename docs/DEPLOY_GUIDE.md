@@ -49,7 +49,7 @@ pnpm start --host lan
 
 ## 可安装 APK
 
-当前体验包采用 GitHub Actions 原生构建，在本机使用固定私有体验签名签署，无需 Expo 账号。包名为 `com.dorm.cleaner.preview`，显示名“苏宿”，内含 JS 和资源。构建、来源校验、签名保存与保数据回滚步骤见 [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md)。最终签署 APK 作为私有 GitHub Release 附件备份，需使用有仓库访问权的 GitHub 账号下载。
+当前体验包采用 GitHub Actions 原生构建，在本机使用固定私有体验签名签署，无需 Expo 账号。包名为 `com.dorm.cleaner.preview`，显示名“苏宿”，内含 JS 和资源。构建、来源校验、签名保存与保数据回滚步骤见 [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md)。最终签署 APK 经校验后发布到 [公开发行仓库](https://github.com/BAOXIAOPAI/susu-downloads/releases)，室友从[固定下载页](https://susu-android-download.qyy197.chatgpt.site/)下载，无需私有源码权限。私有 Release 保存源码标签、校验值、构建来源和指南，链接同一公开 APK。
 
 ### EAS 备用构建路线（尚未在本工作区验收）
 
