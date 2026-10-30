@@ -1,0 +1,9 @@
+{
+  "client": {
+    "app_id": "100000003",
+    "project_id": "100000000000000000",
+    "package_name": "com.dorm.cleaner.preview"
+  },
+  "region": "CN",
+  "configuration_version": "3.0"
+}
