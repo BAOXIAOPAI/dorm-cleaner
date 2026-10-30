@@ -2,13 +2,19 @@
 
 当前路线使用 GitHub Actions 上的 Android SDK 原生构建，无需 EAS 登录。CI 只生成未签名 APK；私有体验签名留在本机，下载构建产物后签署，再把可安装 APK 提供给用户。
 
+## 0.3.4 候选版：构建中，尚未公开发布
+
+源码版本为 0.3.4 / versionCode 7，消息中心、主动诊断上传及推送设备生命周期已接入；SDK 编译类路径、厂商 Activity 点击恢复及华为最小公开配置均已接入。`356331c` 将 Expo 原有 AGP 8.6.0 版本显式声明，解决 AGCP 无法识别间接版本的问题。[检查流水线](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41080027260)通过，[原生构建](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41080027208)进行中。尚未生成并公开发布可交付的新签署 APK，下载站仍提供下述 0.3.3。
+
+真实 Supabase 已部署消息、诊断、定时结算与一次性鉴权，`push-dispatch` v2 的 CID 凭据预检通过；这不等于手机推送验收。派发仍关闭、模式为空，华为客户端最小公开配置已准备，极光华为凭据已保存、通道已启用并刷新核对，荣耀 / vivo 企业资质当前不具备。构建完成后仍需实体手机的厂商 Token、权限、锁屏、进程退出、通知点击及覆盖升级验收，见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
+
 ## 0.3.3：固定下载与版本检查
 
 [固定下载页](https://susu-android-download.qyy197.chatgpt.site)提供最新安装包、更新说明、安装指南和分享二维码。公开 APK 单独保存在 [susu-downloads](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.3-preview.1)，不需要私有源码仓库权限；[原私有 Release](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.3-preview.1)继续保留回滚资料。
 
 版本 0.3.3 / versionCode 6，包名和原签名不变，可覆盖原体验包。源提交 `5c0d5bea81e08413a708d407fcf5b17d7c19d499`，[原生构建 40903560278](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560278)与[业务 / 数据库检查 40903560322](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560322)通过。
 
-APK SHA-256：`9b725ae6158f8c4afe3adef638d85bd7bb9e55f1e600b3ecbc0a049289952c62`。已验证原固定签名、构建来源和 ZIP 完整性；真机安装与原生检查更新仍需体验反馈。当前没有 OTA 或可靠的后台推送，通知基础迁移尚未上线，见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
+APK SHA-256：`9b725ae6158f8c4afe3adef638d85bd7bb9e55f1e600b3ecbc0a049289952c62`。已验证原固定签名、构建来源和 ZIP 完整性；真机安装与原生检查更新仍需体验反馈。当前没有 OTA 或已验收的可靠后台推送。2026-10-30 通知及诊断后端已部署，0.3.4 / versionCode 7 客户端候选构建进行中；实际派发仍关闭，公开下载站仍为 0.3.3，见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
 
 ## 0.3.2 苏宿：下载与安装
 

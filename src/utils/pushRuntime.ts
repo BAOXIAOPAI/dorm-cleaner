@@ -126,7 +126,10 @@ export async function startRemotePushSession(identity: PushIdentity): Promise<Pu
     native.core.enableAutoWakeup(false);
     native.core.setAuth(true);
     native.push.setCollectControl({ cell: false, bssid: false, ssid: false, imei: false, imsi: false, mac: false, wifi: false });
-    native.push.stopCrashHandler(); native.push.setBackgroundEnable(false);
+    // The Android bridge maps this to setKeepLongConnInBackground. Disconnecting
+    // here would suppress background delivery on phones without a vendor route.
+    // This runs only after explicit consent and system notification permission.
+    native.push.stopCrashHandler(); native.push.setBackgroundEnable(true);
     native.push.init({ appKey, channel, production: true }); native.push.resumePush(); register();
     // Upstream emits immediately when ReactContext exists, which can precede JS/identity readiness.
     // The native buffer only returns a pointer for this verified dorm; the UI re-fetches it under RLS.

@@ -22,6 +22,7 @@ async function withRuntime(run) {
   };
   const push = new Proxy({}, { get: (_, name) => name === 'default' ? undefined : (...args) => {
     calls.push(name);
+    if (name === 'setBackgroundEnable') calls.push(`background:${args[0]}`);
     if (name === 'addNotificationListener') events.push(args[0]);
     if (name === 'getRegistrationID') args[0]({ registerID: '' });
     if (name === 'init') controls.onInit();
@@ -81,6 +82,28 @@ test('a consent read returning after logout does not alter status or initialize 
   const restoring = runtime.startRemotePushSession(identity); await settle();
   await runtime.stopRemotePushSession(); result.resolve('true'); await restoring;
   assert.equal(runtime.getRemotePushStatus(), 'stopped'); assert.ok(!calls.includes('init'));
+}));
+
+test('background delivery stays connected only after consent and permission, and logout stops push', async () => withRuntime(async (runtime, control, calls) => {
+  control.read = async () => null;
+  await runtime.startRemotePushSession(identity);
+  assert.equal(runtime.getRemotePushStatus(), 'consent_required');
+  assert.ok(!calls.includes('setBackgroundEnable'));
+  assert.ok(!calls.includes('init'));
+  control.read = async name => name === '@susu_push_consent_v1' ? 'true' : null;
+  control.getPermission = async () => ({ status: 'denied' });
+  await runtime.startRemotePushSession(identity);
+  assert.ok(!calls.includes('setBackgroundEnable'));
+  assert.ok(!calls.includes('init'));
+  control.getPermission = async () => ({ status: 'granted' });
+  await runtime.startRemotePushSession(identity);
+  assert.ok(calls.includes('background:true'));
+  assert.ok(!calls.includes('background:false'));
+  assert.ok(calls.indexOf('background:true') < calls.indexOf('init'));
+  await runtime.stopRemotePushSession(true);
+  assert.equal(runtime.getRemotePushStatus(), 'stopped');
+  assert.ok(calls.lastIndexOf('stopPush') > calls.indexOf('init'));
+  assert.equal(calls.at(-1), 'auth:false');
 }));
 
 test('a native buffered click is replayed once and resolved only within the verified dorm', async () => withRuntime(async (runtime, control, calls, listeners) => {
