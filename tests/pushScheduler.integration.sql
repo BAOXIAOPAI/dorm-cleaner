@@ -128,3 +128,13 @@ BEGIN
  RESET ROLE;
 END $$;
 \echo 'Push scheduler one-use HMAC and provider preflight checks passed.'
+
+\ir ../docs/migrations/20261030_push_delivery.rollback.sql
+DO $$ BEGIN
+ PERFORM pg_temp.assert_true(NOT has_function_privilege('service_role','public.authorize_push_dispatch(text,text)','EXECUTE'),'rollback disables new token authorization');
+ PERFORM pg_temp.assert_true(NOT has_function_privilege('service_role','public.get_push_provider_credentials()','EXECUTE'),'rollback disables credential retrieval');
+ PERFORM pg_temp.assert_true(NOT has_function_privilege('authenticated','public.register_push_installation(uuid,uuid,uuid,text,text)','EXECUTE'),'rollback disables new device bindings');
+ PERFORM pg_temp.assert_true(has_function_privilege('authenticated','public.unregister_push_installation(uuid)','EXECUTE'),'rollback preserves safe logout');
+ PERFORM pg_temp.assert_true((SELECT NOT enabled FROM dorm_private.push_delivery_config WHERE singleton),'rollback leaves delivery disabled');
+END $$;
+\echo 'Push rollback remains compatible with one-use dispatch authorization.'
