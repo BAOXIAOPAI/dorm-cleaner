@@ -14,7 +14,7 @@ LANGUAGE sql AS $$ INSERT INTO net.test_requests(url,body,headers,timeout_ms) VA
 \ir ../supabase/migrations/20261030102750_push_dispatch_one_use_tokens.sql
 
 CREATE FUNCTION pg_temp.sign_dispatch_token(p_second bigint,p_nonce uuid,p_action text DEFAULT 'dispatch',p_secret text DEFAULT repeat('d',64)) RETURNS text
-LANGUAGE sql AS $$
+LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
  SELECT 'v1.'||p_second||'.'||p_nonce||'.'||encode(extensions.hmac('v1.'||p_second||'.'||p_nonce||':'||p_action,p_secret,'sha256'),'hex');
 $$;
 DO $$
