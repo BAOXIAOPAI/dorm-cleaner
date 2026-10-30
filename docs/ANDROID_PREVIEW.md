@@ -2,6 +2,14 @@
 
 当前路线使用 GitHub Actions 上的 Android SDK 原生构建，无需 EAS 登录。CI 只生成未签名 APK；私有体验签名留在本机，下载构建产物后签署，再把可安装 APK 提供给用户。
 
+## 0.3.3：固定下载与版本检查
+
+[固定下载页](https://susu-android-download.qyy197.chatgpt.site)提供最新安装包、更新说明、安装指南和分享二维码。公开 APK 单独保存在 [susu-downloads](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.3-preview.1)，不需要私有源码仓库权限；[原私有 Release](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.3-preview.1)继续保留回滚资料。
+
+版本 0.3.3 / versionCode 6，包名和原签名不变，可覆盖原体验包。源提交 `5c0d5bea81e08413a708d407fcf5b17d7c19d499`，[原生构建 40903560278](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560278)与[业务 / 数据库检查 40903560322](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40903560322)通过。
+
+APK SHA-256：`9b725ae6158f8c4afe3adef638d85bd7bb9e55f1e600b3ecbc0a049289952c62`。已验证原固定签名、构建来源和 ZIP 完整性；真机安装与原生检查更新仍需体验反馈。当前没有 OTA 或可靠的后台推送，通知基础迁移尚未上线，见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
+
 ## 0.3.2 苏宿：下载与安装
 
 当前版本：[v0.3.2-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.2-preview.1)。下载 `hezhu-0.3.2-preview.apk`，安装后名称为“苏宿”。使用原体验签名和包名，versionCode 5，可覆盖升级。
@@ -26,7 +34,7 @@ SHA-256：`d39740c988efd2a2b817dcde5c92a76f83545cf4449bc7caa90e558de93bcabf`。�
 
 ## 范围
 
-- `DORM_ANDROID_PREVIEW=1` 由 `app.config.js` 选择独立包名 `com.dorm.cleaner.preview` 和“合住体验版”。正常构建继续使用原正式包名。
+- `DORM_ANDROID_PREVIEW=1` 由 `app.config.js` 选择独立包名 `com.dorm.cleaner.preview` 和“苏宿”。正常构建继续使用原正式包名。
 - APK 是 release 构建，内含 JS/字体/资源，签署后无需 Metro 开发服务器。`pnpm export:android` 仅导出 JS/资源，不能替代 APK 构建。
 - 这是内部体验包；打包成功不等于真机安装与多人云端协作已经验收。
 - CI 不生成、上传或打印私有签名密钥，不使用 Expo 模板附带的公知 debug 签名发行体验包。本机首次签署会创建固定私有体验签名，后续复用。

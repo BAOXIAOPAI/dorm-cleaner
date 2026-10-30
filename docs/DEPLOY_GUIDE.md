@@ -49,7 +49,7 @@ pnpm start --host lan
 
 ## 可安装 APK
 
-当前体验包采用 GitHub Actions 原生构建，在本机使用固定私有体验签名签署，无需 Expo 账号。包名为 `com.dorm.cleaner.preview`，显示名“合住体验版”，内含 JS 和资源。构建、来源校验、签名保存与保数据回滚步骤见 [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md)。最终签署 APK 作为私有 GitHub Release 附件备份，需使用有仓库访问权的 GitHub 账号下载。
+当前体验包采用 GitHub Actions 原生构建，在本机使用固定私有体验签名签署，无需 Expo 账号。包名为 `com.dorm.cleaner.preview`，显示名“苏宿”，内含 JS 和资源。构建、来源校验、签名保存与保数据回滚步骤见 [ANDROID_PREVIEW.md](ANDROID_PREVIEW.md)。最终签署 APK 作为私有 GitHub Release 附件备份，需使用有仓库访问权的 GitHub 账号下载。
 
 ### EAS 备用构建路线（尚未在本工作区验收）
 

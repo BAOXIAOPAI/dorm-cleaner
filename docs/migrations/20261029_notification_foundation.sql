@@ -43,9 +43,14 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF TG_TABLE_NAME = 'polls' THEN
     IF OLD.status = 'ACTIVE' AND NEW.status <> 'ACTIVE' THEN
-      SELECT id INTO NEW.resolved_by FROM public.members WHERE dorm_id = NEW.dorm_id AND auth_user_id = auth.uid();
       NEW.resolution_reason := CASE WHEN NEW.status = 'REJECTED' AND NEW.expires_at <= now() THEN 'expired'
         WHEN NEW.status = 'APPROVED' THEN 'approved' ELSE 'rejected' END;
+      IF NEW.resolution_reason = 'expired' THEN
+        -- Reading details can lazily expire a poll; the reader did not decide the result.
+        NEW.resolved_by := NULL;
+      ELSE
+        SELECT id INTO NEW.resolved_by FROM public.members WHERE dorm_id = NEW.dorm_id AND auth_user_id = auth.uid();
+      END IF;
     END IF;
   ELSE
     SELECT m.id INTO NEW.confirmed_by FROM public.members m JOIN public.tasks t ON t.dorm_id=m.dorm_id

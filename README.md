@@ -8,6 +8,8 @@ React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务�
 
 ## 快速体验
 
+安卓安装包：[苏宿固定下载页](https://susu-android-download.qyy197.chatgpt.site)。可直接把这个地址分享给室友，无需私有仓库权限。更新与通知的实际进度见[实施记录](docs/RELEASE_AND_NOTIFICATION_PROGRESS.md)。
+
 普通用户的安装、创建寝室、邀请室友和日常操作见 [用户指南](docs/USER_GUIDE.md)。
 
 使用 Node.js 24.18 和 pnpm 11.5.1：

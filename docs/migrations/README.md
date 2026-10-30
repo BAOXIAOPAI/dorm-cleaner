@@ -2,6 +2,14 @@
 
 `docs/DATABASE.sql` 只用于空库，不要在现有 Supabase 上重跑。
 
+## 20261029：通知基础（已通过隔离库测试，尚未上线）
+
+- `20261029_notification_foundation.sql` 新增事务事件、个人消息和暂缓发送的 Outbox；不回填历史提醒。
+- 现有投票和履约增加用于记录裁决原因与操作者的列，事务触发器不会改动当前投票门槛或轮值规则。
+- `tests/notifications.integration.sql` 由原数据库回归调用，验证隔离、重复完成、直接通过、超时、回滚和换机失效。
+- 上线前需备份数据库并按[实施记录](../RELEASE_AND_NOTIFICATION_PROGRESS.md)核验；推送服务、设备绑定和 Cron 尚未启用。
+- 回退脚本停用新增触发器并保留消息，避免为回滚删除用户数据。
+
 ## 20261029：新寝室不预置任务
 
 - 迁移：`20261029_empty_new_dorm.sql`，只替换私有 `join_or_create_dorm` 函数，删除创建时插入默认任务的分支语句。

@@ -67,6 +67,20 @@ BEGIN
   SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
   PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE poll_id=(poll->>'id')::uuid AND kind='POLL_EXPIRED')=1,'scheduler expires once without online client');
   PERFORM pg_temp.assert_true((SELECT bool_and(status='held') FROM dorm_private.notification_outbox),'not falsely sent before provider configured');
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.become(2);
+  poll:=public.create_cleaning_poll(did,(task->>'id')::uuid,(a#>>'{member,id}')::uuid,'读取时超时');
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  RESET ROLE;
+  UPDATE public.polls SET expires_at=now()-interval '1 second' WHERE id=(poll->>'id')::uuid;
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.become(3);
+  PERFORM public.get_dorm_details(did);
+  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
+  RESET ROLE;
+  PERFORM pg_temp.assert_true((SELECT resolved_by IS NULL FROM public.polls WHERE id=(poll->>'id')::uuid),'lazy expiry does not treat reader as decider');
+  PERFORM pg_temp.assert_true((SELECT actor_id IS NULL FROM dorm_private.notification_events WHERE poll_id=(poll->>'id')::uuid AND kind='POLL_EXPIRED'),'lazy expiry is a system event');
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_outbox o JOIN public.member_notifications n ON n.id=o.notification_id WHERE n.poll_id=(poll->>'id')::uuid AND n.kind='POLL_EXPIRED')=4,'lazy expiry also includes reader in frozen recipients');
   SELECT count(*) INTO count_before FROM dorm_private.notification_events;
   BEGIN
     SET LOCAL ROLE authenticated; PERFORM pg_temp.become(2);
