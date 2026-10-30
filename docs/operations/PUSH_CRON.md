@@ -1,6 +1,6 @@
 # 通知后台调度
 
-`20261030054737_push_scheduler_gate.sql` 由 Supabase CLI 2.122.0 的 `migration new push_scheduler_gate` 创建。它依赖此前的通知、推送迁移，只定义受限的发送调度函数；不启用发送、不创建定时任务、不包含凭据。
+`20261030054737_push_scheduler_gate.sql` 与后续 `20261030102750_push_dispatch_one_use_tokens.sql` 均由 Supabase CLI 2.122.0 创建。必须依次应用；历史第一道门控现保持不发 HTTP，后续迁移提供正式的短期鉴权门控。迁移不启用发送、不创建定时任务、不包含凭据。
 
 现有项目使用 `push_cron.sql` 部署三个任务。同名 `cron.schedule` 重复执行会更新对应任务，不调整其他任务。
 
@@ -12,11 +12,23 @@
 
 发送门控同时检查 `enabled`、真实模式、测试设备名单和三个 Vault 凭据；条件不齐时返回 NULL，不发 HTTP。`enabled=false`、`mode=NULL` 是准备完成但尚未验收设备时的状态。启用须在真实客户端注册、对应厂商通道配置及验收完成之后执行。
 
-Cron 以数据库角色运行；普通 App 用户、匿名角色和 `service_role` 均无权调用调度函数。HTTP 使用 Vault 中独立的调度凭据；不在 Cron 命令、文档或客户端写入密钥。`pg_net` 请求超时为 120 秒，与发送器租约匹配。
+Cron 以数据库角色运行；普通 App 用户、匿名角色和 `service_role` 均无权调用调度函数。`pg_net` 由平台角色拥有，线上已发现项目角色无法撤销其队列和响应表对 PUBLIC 的默认访问；本方案不依赖这些 ACL，也不宣称已撤销成功。
 
-检查时分别看 `cron.job_run_details` 和 `net._http_response`：Cron 显示成功只代表 SQL 或 HTTP 入队成功，不等于服务商接受，更不等于手机已收到。不要导出 HTTP 请求头，其中可能含调度凭据。
+HTTP 头只放 `v1.<秒时间戳>.<随机 UUID>.<HMAC-SHA256>`，不放 Vault 调度密钥、供应商凭据或 service-role key。HMAC 同时绑定固定用途 `dispatch` 或 `validate-provider`，有效期最多 120 秒，最多容忍未来 5 秒。服务端 RPC 验证后原子写入私有 nonce 表，重复使用被拒绝；密钥轮换使尚未使用的旧签名也失效。nonce 保留超过有效窗口，现有清理任务移除十分钟前的使用记录。
 
-线上验证记录见本次交付进度；隔离数据库回归 `tests/pushScheduler.integration.sql` 使用本地 SQL stub 验证门控及权限，绝不发送网络请求。不要在真实项目运行该测试文件。
+队列读取者仍可能在短期令牌被正常请求消费前抢先使用它；令牌仅允许执行其签名用途，派发目标及内容全部从服务器业务队列读取，不能由请求传入。被抢先消费或过期的请求失败，下次 Cron 重新签名；不会泄露可长期使用的凭据。HTTP 超时为 120 秒，与发送租约匹配。不能把公开队列当作密钥存储。
+
+检查时分别看 `cron.job_run_details` 和 `net._http_response`：Cron 显示成功只代表 SQL 或 HTTP 入队成功，不等于服务商接受，更不等于手机已收到。不要导出 HTTP 请求头或 Vault 内容。
+
+## 凭据验收与修复上线
+
+新鉴权迁移及 Edge Function 需先通过隔离 PostgreSQL / Node 回归，再部署真实库和函数。部署期间保持 `enabled=false`、`mode=NULL`；若过去曾将长期调度凭据放入 HTTP 头，部署后必须在服务器内重新生成 Vault 调度密钥，使此前排队或被读取的值失效，不将新值返回客户端或聊天。无需把 MasterSecret 放入 pg_net 来验收。
+
+管理员可执行 `SELECT dorm_private.validate_push_provider('example-project');`，只返回请求 ID。该函数在发送关闭、模式为空时也可使用，签名用途固定为 `validate-provider`；普通角色与 `service_role` 均不能调用。Edge 先验证并消费令牌，再从 Vault 读取供应商凭据，只调用极光 CID 分配 GET，不领取业务队列、不发送推送、不返回 CID 或供应商原始响应。响应仅含 `valid`、固定 `code` 和可选的供应商 HTTP 状态。
+
+`valid=true` 只说明当前凭据能调用 CID API；它不验证厂商后台通道、实际设备送达或用户已读。错误响应不携带 MasterSecret、AppKey、请求头和供应商正文。发送功能的启用仍须独立完成设备 / 厂商验收。
+
+线上验证记录见本次交付进度；隔离数据库回归 `tests/pushScheduler.integration.sql` 保留平台式宽松 HTTP 表 ACL，使用 SQL stub 验证门控、HMAC 篡改 / 过期 / 未来 / 重放 / 用途与权限，绝不发送网络请求。`tests/dispatchHandler.test.cjs` 验证实际 Edge handler 的旧凭据拒绝、预检无派发、脱敏返回及正常派发。不要在真实项目运行集成测试 SQL。
 
 需要回退时执行 `push_cron.rollback.sql`，关闭发送开关并仅取消这三个精确命名的任务，保留业务数据、消息、设备和 Vault 秘密。只回退 APK 不会自动取消服务端任务。
 
