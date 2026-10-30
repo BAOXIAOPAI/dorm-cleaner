@@ -177,10 +177,15 @@ BEGIN
     WHERE status IN ('pending','sending') AND expires_at<=now();
   UPDATE dorm_private.notification_outbox SET status='failed',claim_token=NULL,lease_until=NULL,last_error_code='MAX_ATTEMPTS'
     WHERE status IN ('pending','sending') AND attempts>=6 AND (lease_until IS NULL OR lease_until<=now());
+  -- Retire obsolete rounds and read messages before LIMIT, so they cannot consume
+  -- every slot of a small batch and postpone the current actionable notification.
+  UPDATE dorm_private.notification_outbox SET status='expired',claim_token=NULL,lease_until=NULL,last_error_code='STALE_MESSAGE'
+    WHERE status IN ('pending','sending') AND NOT dorm_private.push_message_is_current(notification_id);
   FOR job IN SELECT o.*,n.member_id,n.dorm_id,n.kind,n.task_id,n.poll_id,n.title
     FROM dorm_private.notification_outbox o JOIN public.member_notifications n ON n.id=o.notification_id
     WHERE ((o.status='pending' AND (o.next_attempt_at IS NULL OR o.next_attempt_at<=now())) OR (o.status='sending' AND o.lease_until<=now()))
       AND o.expires_at>now() AND o.attempts<6
+      AND dorm_private.push_message_is_current(o.notification_id)
       AND EXISTS(SELECT 1 FROM dorm_private.push_installations i JOIN public.members m ON m.id=i.member_id
         WHERE i.member_id=n.member_id AND i.dorm_id=n.dorm_id AND i.active AND i.auth_user_id=m.auth_user_id)
     ORDER BY o.created_at,o.notification_id LIMIT greatest(1,least(coalesce(p_limit,16),50)) FOR UPDATE OF o SKIP LOCKED LOOP

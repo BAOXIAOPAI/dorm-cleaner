@@ -77,7 +77,7 @@ BEGIN
  PERFORM public.register_push_installation(did,member_id,device_b,'registrationMember','0.3.4');
  SET LOCAL ROLE service_role;
  batch:=public.claim_push_notifications(1);job:=batch->0;
- PERFORM pg_temp.assert_true(job->>'registrationId'='registrationMember','member route registered');
+ PERFORM pg_temp.assert_true(job->>'registrationId'='registrationMember','stale previous-round messages cannot consume a current registered route batch');
  PERFORM public.persist_push_request((job->>'notificationId')::uuid,(job->>'claimToken')::uuid,pg_temp.push_request(job));
  PERFORM pg_temp.assert_true(public.finish_push_notification((job->>'notificationId')::uuid,(job->>'claimToken')::uuid,'retry',NULL,'PROVIDER_NETWORK'),'transient retry saved');
  RESET ROLE;
