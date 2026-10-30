@@ -183,3 +183,4 @@ END $$;
 
 \ir notifications.integration.sql
 \ir pushDelivery.integration.sql
+\ir pushScheduler.integration.sql
