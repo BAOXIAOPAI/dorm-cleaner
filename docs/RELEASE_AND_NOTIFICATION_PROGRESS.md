@@ -62,3 +62,11 @@
 ## 通知超时补充回归
 
 复核补充了客户端读取触发惰性超时的场景：超时必须记为系统事件，不能把刷新者记为裁决人并漏掉其发送意图。修复位于提交 `56e6e24a7106cfe56a10a7fc65af4c7f8b5b5daa`，新增 authenticated 读取路径的回归；[检查 40978348293](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40978348293)的业务、平台导出和 PostgreSQL 检查全部通过。此修复只影响尚未上线的通知迁移，APK 仍对应已验证的原生源提交。
+
+## 最终发布核验
+
+- [公开安装包](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.3-preview.1)与[私有回滚备份](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.3-preview.1)均已发布，APK 大小 61,947,426 字节；两处 GitHub 资产 digest 与本机签后 SHA-256 一致。
+- 下载站版本 2 已上线，对应独立源码提交 `16664e6720ad507b6b4c41d1419336b848fef6b0`。固定网址与二维码保持一致。
+- 线上清单无登录安卓请求返回 200，应用实际解析函数验证通过；旧 versionCode 5 可升级，当前 versionCode 6 不提示重复升级。
+- 浏览器已核对线上 0.3.3 版本、实际下载地址与响应式布局。APK 静态核验确认实际 Manifest 的名称、包名、版本、两种 ABI、三份字体以及更新入口。
+- 原生安装、覆盖升级、系统安装器和原生检查更新仍待真实手机体验；后台远程推送及通知迁移尚未上线。
