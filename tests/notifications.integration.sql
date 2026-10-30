@@ -17,6 +17,7 @@ BEGIN
   poll:=public.create_cleaning_poll(did,(task->>'id')::uuid,(a#>>'{member,id}')::uuid,'脏了');
   SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
   PERFORM pg_temp.assert_true((SELECT count(*) FROM public.member_notifications WHERE dorm_id=did)=1,'RLS returns only own started message');
+  PERFORM pg_temp.assert_true((SELECT bool_and(NOT alert) FROM public.member_notifications WHERE dorm_id=did),'initiator history does not display a foreground echo');
   SELECT id INTO nid FROM public.member_notifications WHERE dorm_id=did;
   PERFORM public.mark_notification_read(nid);
   PERFORM public.mark_notification_read(nid);
@@ -27,6 +28,7 @@ BEGIN
   RESET ROLE;
   PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_events WHERE dorm_id=did)=1,'one start event');
   PERFORM pg_temp.assert_true((SELECT count(*) FROM dorm_private.notification_outbox o JOIN public.member_notifications n ON n.id=o.notification_id WHERE n.dorm_id=did)=3,'no initiator push echo');
+  PERFORM pg_temp.assert_true((SELECT count(*) FROM public.member_notifications WHERE dorm_id=did AND alert)=3,'other members receive foreground alerts');
   SELECT id INTO other_nid FROM public.member_notifications WHERE dorm_id=did AND member_id=target;
   SET LOCAL ROLE authenticated;
   PERFORM pg_temp.expect_error(format('select public.mark_notification_read(%L)',other_nid),'无权');

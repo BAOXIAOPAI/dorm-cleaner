@@ -182,3 +182,4 @@ END $$;
 \echo 'Cloud PostgreSQL integration checks passed.'
 
 \ir notifications.integration.sql
+\ir pushDelivery.integration.sql

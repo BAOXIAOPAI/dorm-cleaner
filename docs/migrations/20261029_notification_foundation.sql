@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS public.member_notifications (
   UNIQUE(event_id, member_id)
 );
 CREATE INDEX IF NOT EXISTS notifications_member_time ON public.member_notifications(member_id, created_at DESC, id DESC);
+ALTER TABLE public.member_notifications ADD COLUMN IF NOT EXISTS alert boolean NOT NULL DEFAULT true;
 CREATE TABLE IF NOT EXISTS dorm_private.notification_outbox (
   notification_id uuid PRIMARY KEY REFERENCES public.member_notifications(id) ON DELETE CASCADE,
   -- Held until a provider and device lifecycle have been verified. Never silently treat these as sent.
@@ -66,7 +67,7 @@ CREATE TRIGGER capture_completion_actor BEFORE INSERT ON public.cleaning_logs FO
 CREATE OR REPLACE FUNCTION dorm_private.record_notification_event() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE p public.polls; t public.tasks; k text; event_key_value text; actor uuid;
-  eid uuid; recipient public.members; nid uuid; heading text; content text; target_name text; next_name text;
+  eid uuid; recipient public.members; nid uuid; heading text; content text; target_name text; next_name text; should_alert boolean;
 BEGIN
   IF TG_TABLE_NAME = 'polls' THEN
     SELECT * INTO p FROM public.polls WHERE id=NEW.id;
@@ -103,10 +104,11 @@ BEGIN
       WHEN 'POLL_REJECTED' THEN '「' || t.title || '」本轮未通过，排班不变。'
       ELSE target_name || '已完成「' || t.title || '」，下轮由' || coalesce(next_name,'待安排成员') || '负责。'
         || CASE WHEN actor IS NOT NULL AND actor<>p.target_member_id THEN '（舍长代确认）' ELSE '' END END;
-    INSERT INTO public.member_notifications(event_id,dorm_id,member_id,kind,task_id,poll_id,title,body)
-      VALUES(eid,p.dorm_id,recipient.id,k,t.id,p.id,heading,content) RETURNING id INTO nid;
+    should_alert := recipient.id IS DISTINCT FROM actor OR (k='POLL_APPROVED' AND recipient.id=p.target_member_id);
+    INSERT INTO public.member_notifications(event_id,dorm_id,member_id,kind,task_id,poll_id,title,body,alert)
+      VALUES(eid,p.dorm_id,recipient.id,k,t.id,p.id,heading,content,should_alert) RETURNING id INTO nid;
     -- Keep a personal record for the actor, suppress ordinary self push echoes.
-    IF recipient.id IS DISTINCT FROM actor OR (k='POLL_APPROVED' AND recipient.id=p.target_member_id) THEN
+    IF should_alert THEN
       INSERT INTO dorm_private.notification_outbox(notification_id,expires_at)
         VALUES(nid,CASE WHEN k='POLL_STARTED' THEN p.expires_at ELSE now()+interval '24 hours' END);
     END IF;
