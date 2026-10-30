@@ -285,7 +285,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE entry jsonb; frame jsonb; report_id uuid; digest_value bytea; stamp timestamptz;
  categories text[]:=ARRAY['startup','auth','sync','task','poll','notification','update','storage','runtime','export','upload'];
  codes text[]:=ARRAY['UNKNOWN','NETWORK','TIMEOUT','PERMISSION','AUTH_REQUIRED','RATE_LIMITED','INVALID_RESPONSE','STORAGE','TYPE_ERROR','REFERENCE_ERROR','RANGE_ERROR','SYNTAX_ERROR','ABORTED','P0001','42501','23505','23503','40001','40P01','PGRST202','PGRST205','PGRST301','HTTP400','HTTP401','HTTP403','HTTP404','HTTP408','HTTP409','HTTP429','HTTP500','HTTP502','HTTP503','HTTP504'];
- files text[]:=ARRAY['App.tsx','index.js','index.bundle','index.android.bundle','DormContext.tsx','sessionLifecycle.ts','supabaseDataProvider.ts','supabaseClient.ts','mockDataProviderCore.ts','notification.ts','appUpdates.ts','diagnostics.ts','diagnosticsCore.ts','DiagnosticsControl.tsx','HeaderBar.tsx','HomeScreen.tsx','ManageScreen.tsx','LogsScreen.tsx','JoinDormScreen.tsx','PollModal.tsx','FeedbackProvider.tsx','push.ts','pushRuntime.ts','NotificationsControl.tsx','notificationClient.ts'];
+ files text[]:=ARRAY['App.tsx','index.js','index.bundle','index.android.bundle','DormContext.tsx','sessionLifecycle.ts','supabaseDataProvider.ts','supabaseClient.ts','mockDataProviderCore.ts','notification.ts','appUpdates.ts','diagnostics.ts','diagnosticsCore.ts','DiagnosticsControl.tsx','HeaderBar.tsx','HomeScreen.tsx','ManageScreen.tsx','LogsScreen.tsx','JoinDormScreen.tsx','PollModal.tsx','FeedbackProvider.tsx','push.ts','pushRuntime.ts','NotificationsControl.tsx','NotificationCenter.tsx','NotificationContext.tsx','messageCore.ts','pushCore.ts','notificationClient.ts'];
 BEGIN
  IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.members WHERE auth_user_id=auth.uid()) THEN RAISE EXCEPTION '请先进入寝室再上传日志' USING ERRCODE='42501'; END IF;
  IF p_report IS NULL OR jsonb_typeof(p_report)<>'object' OR octet_length(p_report::text)>131072
@@ -315,8 +315,8 @@ BEGIN
        OR EXISTS(SELECT 1 FROM jsonb_object_keys(frame) k WHERE k<>ALL(ARRAY['file','line','column']))
        OR jsonb_typeof(frame->'file')<>'string' OR frame->>'file'<>ALL(files) OR jsonb_typeof(frame->'line')<>'number' OR frame->>'line' !~ '^[0-9]{1,8}$'
        OR jsonb_typeof(frame->'column')<>'number' OR frame->>'column' !~ '^[0-9]{1,8}$'
-       OR CASE WHEN frame->>'line' ~ '^[0-9]{1,8}$' THEN (frame->>'line')::integer ELSE 0 END<1
-       OR CASE WHEN frame->>'column' ~ '^[0-9]{1,8}$' THEN (frame->>'column')::integer ELSE 0 END<1 THEN RAISE EXCEPTION '日志栈帧格式无效' USING ERRCODE='22023'; END IF;
+       OR (CASE WHEN frame->>'line' ~ '^[0-9]{1,8}$' THEN (frame->>'line')::integer ELSE 0 END)<1
+       OR (CASE WHEN frame->>'column' ~ '^[0-9]{1,8}$' THEN (frame->>'column')::integer ELSE 0 END)<1 THEN RAISE EXCEPTION '日志栈帧格式无效' USING ERRCODE='22023'; END IF;
    END LOOP;
  END LOOP;
  IF (SELECT count(*) FROM jsonb_array_elements(p_report->'entries'))<>(SELECT count(DISTINCT value->>'id') FROM jsonb_array_elements(p_report->'entries')) THEN RAISE EXCEPTION '日志条目重复' USING ERRCODE='22023'; END IF;
