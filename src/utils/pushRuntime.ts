@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NativeModules, Platform } from 'react-native';
+import { DeviceEventEmitter, NativeModules, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
@@ -120,7 +120,8 @@ export async function startRemotePushSession(identity: PushIdentity): Promise<Pu
     };
     const onConnect = (event: { connectEnable: boolean }) => { if (event.connectEnable && binding.current(generation)) register(); };
     native.push.addNotificationListener(onNotification); native.push.addConnectEventListener(onConnect);
-    detach = () => { native.push.removeListener(onNotification); native.push.removeListener(onConnect); };
+    const openSubscription = DeviceEventEmitter?.addListener('SusuPushOpen', onNotification);
+    detach = () => { native.push.removeListener(onNotification); native.push.removeListener(onConnect); openSubscription?.remove(); };
     native.push.setLoggerEnable(false);
     native.core.enableAutoWakeup(false);
     native.core.setAuth(true);

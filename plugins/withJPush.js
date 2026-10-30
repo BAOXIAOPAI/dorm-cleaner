@@ -55,8 +55,11 @@ function applyAppGradle(contents, rawOptions) {
   if (!/\bdefaultConfig\s*\{/.test(result)) throw new Error('Unsupported Android Gradle template: missing defaultConfig');
   // Append after the original android block so an existing assignment cannot erase our values.
   result += block('placeholders', `android { defaultConfig { manifestPlaceholders += [${values.join(', ')}] } }`);
-  const dependencies = ['huawei', 'honor', 'vivo'].filter(vendor => o[vendor]).map(vendor => `    implementation 'cn.jiguang.sdk.plugin:${vendor}:${SDK_VERSION}'`);
-  if (dependencies.length) result = afterOpening(result, /^\s*dependencies\s*\{/m, block('dependencies', dependencies.join('\n')), 'dependencies');
+  // Our app's receiver subclasses the RN bridge and imports JPush SDK types.
+  // The bridge's implementation dependency is runtime-transitive, not exported to app javac.
+  const dependencies = [`    implementation 'cn.jiguang.sdk:jpush:${SDK_VERSION}'`,
+    ...['huawei', 'honor', 'vivo'].filter(vendor => o[vendor]).map(vendor => `    implementation 'cn.jiguang.sdk.plugin:${vendor}:${SDK_VERSION}'`)];
+  result = afterOpening(result, /^\s*dependencies\s*\{/m, block('dependencies', dependencies.join('\n')), 'dependencies');
   if (o.huawei) result += block('agconnect', "apply plugin: 'com.huawei.agconnect'");
   return result;
 }
@@ -108,6 +111,22 @@ function configureClickReceiver(manifest) {
   });
 }
 
+function validateHuaweiClientConfiguration(data, packageName) {
+  if (!data || typeof data !== 'object' || data.client?.package_name !== packageName) throw new Error('Huawei client configuration package does not match this Android build');
+  if (typeof data.client.app_id !== 'string' || !/^[0-9]{1,30}$/.test(data.client.app_id)) throw new Error('Huawei client configuration requires the real application AppID');
+  const check = value => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (['client_secret', 'private_key', 'master_secret', 'api_key'].includes(key.toLowerCase()) && item !== null && item !== undefined && item !== '') {
+        throw new Error('Download Huawei client configuration with Do not include key enabled; server credentials must not enter the APK');
+      }
+      check(item);
+    }
+  };
+  check(data);
+  return data;
+}
+
 function withJPush(config, rawOptions = {}) {
   const options = normalizeOptions(rawOptions);
   config = withAndroidManifest(config, mod => {
@@ -140,7 +159,7 @@ function withJPush(config, rawOptions = {}) {
   if (options.huawei) config = withDangerousMod(config, ['android', async mod => {
     const input = path.resolve(mod.modRequest.projectRoot, options.huawei.agconnectFile);
     const data = JSON.parse(fs.readFileSync(input, 'utf8'));
-    if (data.client?.package_name !== mod.android?.package) throw new Error('Huawei client configuration package does not match this Android build');
+    validateHuaweiClientConfiguration(data, mod.android?.package);
     fs.copyFileSync(input, path.join(mod.modRequest.platformProjectRoot, 'app', 'agconnect-services.json'));
     return mod;
   }]);
@@ -154,3 +173,4 @@ module.exports.applyProjectGradle = applyProjectGradle;
 module.exports.removeOptionalPermissions = removeOptionalPermissions;
 module.exports.applyMainApplication = applyMainApplication;
 module.exports.configureClickReceiver = configureClickReceiver;
+module.exports.validateHuaweiClientConfiguration = validateHuaweiClientConfiguration;

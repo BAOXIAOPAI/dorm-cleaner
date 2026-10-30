@@ -18,6 +18,7 @@ async function withRuntime(run) {
     read: async name => values.get(name) ?? null,
     pendingOpen: (_dorm, callback) => callback(null),
     onInit: () => {},
+    activityOpen: null,
   };
   const push = new Proxy({}, { get: (_, name) => name === 'default' ? undefined : (...args) => {
     calls.push(name);
@@ -31,7 +32,10 @@ async function withRuntime(run) {
       if (name === '@react-native-async-storage/async-storage') return {
         getItem: name => controls.read(name), setItem: async (name, value) => values.set(name, value), removeItem: async name => values.delete(name),
       };
-      if (name === 'react-native') return { Platform: { OS: 'android' }, NativeModules: { JPushModule: {}, JCoreModule: {}, SusuPushOpenModule: {
+      if (name === 'react-native') return { Platform: { OS: 'android' }, DeviceEventEmitter: { addListener: (name, callback) => {
+        assert.equal(name, 'SusuPushOpen'); controls.activityOpen = callback;
+        return { remove: () => { controls.activityOpen = null; } };
+      } }, NativeModules: { JPushModule: {}, JCoreModule: {}, SusuPushOpenModule: {
         consumePendingOpen: (dorm, callback) => controls.pendingOpen(dorm, callback),
         acknowledgeOpen: id => calls.push(`ack:${id}`), clearPendingOpen: () => calls.push('clear-pending'),
       } } };
@@ -89,4 +93,15 @@ test('a native buffered click is replayed once and resolved only within the veri
   assert.ok(calls.includes(`ack:${identity.memberId}`));
   listeners.at(-1)({ ...value, extras: { ...value.extras, dorm_id: '00000000-0000-4000-8000-000000000099' } });
   assert.equal(received.length, 1);
+}));
+
+test('warm vendor Activity clicks use the same validated message path and detach on logout', async () => withRuntime(async (runtime, control) => {
+  const received = []; runtime.subscribePushEvents(event => received.push(event));
+  await runtime.startRemotePushSession(identity);
+  const event = { notificationEventType: 'notificationOpened', extras: { notification_id: identity.memberId, dorm_id: identity.dormId } };
+  control.activityOpen(event); control.activityOpen(event);
+  assert.equal(received.length, 1); assert.equal(received[0].notificationId, identity.memberId);
+  control.activityOpen({ ...event, extras: { notification_id: 'bad-id', dorm_id: identity.dormId } });
+  assert.equal(received.length, 1);
+  await runtime.stopRemotePushSession(); assert.equal(control.activityOpen, null);
 }));

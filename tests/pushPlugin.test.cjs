@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { applyAppGradle, applyProjectGradle, normalizeOptions, removeOptionalPermissions, applyMainApplication, configureClickReceiver } = require('../plugins/withJPush.js');
+const { applyAppGradle, applyProjectGradle, normalizeOptions, removeOptionalPermissions, applyMainApplication, configureClickReceiver, validateHuaweiClientConfiguration } = require('../plugins/withJPush.js');
 const app = "apply plugin: 'com.android.application'\nandroid {\n defaultConfig {\n  applicationId 'com.dorm.cleaner.preview'\n  manifestPlaceholders = [existing: 'keep']\n }\n}\ndependencies {\n implementation('com.facebook.react:react-android')\n}\n";
 const project = 'buildscript { repositories { google(); mavenCentral() } }\nallprojects { repositories { mavenCentral() } }\n';
 const configured = { appKey: 'a'.repeat(24), honor: { appId: '12345' }, vivo: { appId: '456', appKey: 'vivo_key' }, huawei: { agconnectFile: './native-config/agconnect-services.json' } };
@@ -11,6 +11,9 @@ test('unconfigured JPush builds with empty placeholders and preserves existing c
   assert.match(result, /JPUSH_APPKEY: ''/);
   assert.match(result, /existing: 'keep'/);
   assert.match(result, /manifestPlaceholders \+=/);
+  assert.equal((result.match(/implementation 'cn\.jiguang\.sdk:jpush:6\.3\.0'/g) || []).length, 1);
+  const upstreamGradle = fs.readFileSync(path.join(path.dirname(require.resolve('jpush-react-native/package.json')), 'android/build.gradle'), 'utf8');
+  assert.match(upstreamGradle, /implementation 'cn\.jiguang\.sdk:jpush:6\.3\.0'/);
   assert.doesNotMatch(result, /sdk.plugin/);
   assert.equal(applyAppGradle(result, {}), result);
 });
@@ -25,6 +28,7 @@ test('vendor config is version-pinned, idempotent and can be removed', () => {
   assert.match(p, /developer.hihonor.com/);
   const removed = applyAppGradle(a, {});
   assert.doesNotMatch(removed, /HONOR_APPID|VIVO_APPKEY|sdk.plugin|apply plugin: 'com.huawei.agconnect'/);
+  assert.equal((removed.match(/implementation 'cn\.jiguang\.sdk:jpush:6\.3\.0'/g) || []).length, 1);
 });
 test('bad keys and unknown templates fail instead of producing an unsafe binary', () => {
   assert.throws(() => normalizeOptions({ appKey: 'fake-key' }));
@@ -60,4 +64,13 @@ test('the buffered click bridge registers once and keeps exactly one SDK message
   // Keep the replacement interoperable with the installed upstream SDK receiver.
   const upstream = fs.readFileSync(path.join(path.dirname(require.resolve('jpush-react-native/package.json')), 'android/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(upstream.includes(`<action android:name="${action}"`));
+});
+test('Huawei only accepts the real matching AppID configuration without embedded server secrets', () => {
+  const value = { client: { package_name: 'com.dorm.cleaner.preview', app_id: '123456789', project_id: '10123456789' }, configuration_version: '3.0' };
+  assert.equal(validateHuaweiClientConfiguration(value, 'com.dorm.cleaner.preview'), value);
+  assert.throws(() => validateHuaweiClientConfiguration(value, 'com.dorm.cleaner'), /package/);
+  assert.throws(() => validateHuaweiClientConfiguration({ client: { package_name: 'com.dorm.cleaner.preview' } }, 'com.dorm.cleaner.preview'), /AppID/);
+  for (const key of ['client_secret', 'private_key', 'master_secret', 'api_key']) {
+    assert.throws(() => validateHuaweiClientConfiguration({ ...value, metadata: { [key]: 'must-never-be-packaged' } }, 'com.dorm.cleaner.preview'), error => /Do not include key/.test(error.message) && !error.message.includes('must-never-be-packaged'));
+  }
 });

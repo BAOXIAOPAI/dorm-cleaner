@@ -94,7 +94,8 @@ export function NotificationCenter({ onOpenTask }: Props) {
         <Text style={ui.meta}>{statusText[pushStatus]}</Text>
         {Platform.OS === 'android' && !['unconfigured', 'unsupported'].includes(pushStatus) && <View style={s.actions}>
           {pushStatus === 'permission_denied' && <Button label="系统设置" variant="text" onPress={() => { void Linking.openSettings(); }} />}
-          <Button label={['ready','registering'].includes(pushStatus) ? '关闭系统通知' : '开启系统通知'} disabled={busy} variant="text" onPress={() => { void (['ready','registering'].includes(pushStatus) ? disable() : enable()); }} />
+          {!['ready','registering'].includes(pushStatus) && <Button label="开启系统通知" disabled={busy} variant="text" onPress={() => { void enable(); }} />}
+          {pushStatus !== 'consent_required' && <Button label={pushStatus === 'stopped' ? '重试关闭同步' : '关闭系统通知'} disabled={busy} variant="text" onPress={() => { void disable(); }} />}
         </View>}
       </View>}
       {error && <Button label="消息加载失败，点击重试" variant="secondary" onPress={() => { void refresh(); }} />}

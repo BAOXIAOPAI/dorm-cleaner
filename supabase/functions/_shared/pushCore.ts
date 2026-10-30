@@ -79,6 +79,7 @@ export function makeJPushPayload(job: PushJob, mode: DeliveryMode, now = Date.no
   return {
     platform: ['android'], audience: { registration_id: [job.registrationId] },
     notification: { android: { title: '苏宿', channel_id: actionable ? 'susu_actions' : 'susu_results', priority: actionable ? 1 : 0, display_foreground: '0', alert: `${title}，打开查看最新状态。`,
+      intent: { url: 'intent:#Intent;action=android.intent.action.MAIN;end' },
       extras: { notification_id: job.notificationId, dorm_id: job.dormId, task_id: job.taskId, poll_id: job.pollId, kind: job.kind } } },
     // Forced ospush routing is VIP-only. Keep the free-account secondary_push
     // default, which still falls back to the configured vendor when offline.

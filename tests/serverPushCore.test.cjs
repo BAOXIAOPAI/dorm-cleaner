@@ -29,6 +29,7 @@ test('lock-screen request contains generic wording and validated routing IDs',()
   assert.equal(JSON.stringify(payload).includes(job.title),false);
   assert.equal(payload.notification.android.channel_id,'susu_actions');
   assert.equal(payload.notification.android.display_foreground,'0');
+  assert.deepEqual(payload.notification.android.intent,{url:'intent:#Intent;action=android.intent.action.MAIN;end'});
   assert.deepEqual(payload.options.third_party_channel,{vivo:{push_mode:1}});
   assert.throws(()=>makeJPushPayload(job,'production',Date.parse(job.expiresAt)),/EXPIRED/);
 });
