@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS dorm_private.push_installations (
   dorm_id uuid NOT NULL REFERENCES public.dorm_groups(id) ON DELETE CASCADE,
   member_id uuid NOT NULL REFERENCES public.members(id) ON DELETE CASCADE,
   auth_user_id uuid NOT NULL REFERENCES auth.users(id),
-  registration_id text NOT NULL CHECK (registration_id ~ '^[A-Za-z0-9_-]{8,256}$'),
+  registration_id text NOT NULL CHECK (length(registration_id) BETWEEN 8 AND 256 AND registration_id ~ '^[A-Za-z0-9_-]+$'),
   app_version text NOT NULL CHECK (app_version ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$'),
   binding_epoch bigint NOT NULL DEFAULT 1 CHECK (binding_epoch > 0),
   active boolean NOT NULL DEFAULT true,
@@ -54,7 +54,7 @@ CREATE OR REPLACE FUNCTION public.register_push_installation(
 DECLARE member_row public.members; prior dorm_private.push_installations; current_epoch bigint;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION '请先登录' USING ERRCODE='42501'; END IF;
-  IF p_installation_id IS NULL OR p_registration_id IS NULL OR p_registration_id !~ '^[A-Za-z0-9_-]{8,256}$'
+  IF p_installation_id IS NULL OR p_registration_id IS NULL OR length(p_registration_id) NOT BETWEEN 8 AND 256 OR p_registration_id !~ '^[A-Za-z0-9_-]+$'
     OR p_app_version IS NULL OR p_app_version !~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' THEN
     RAISE EXCEPTION '无效的设备注册参数' USING ERRCODE='22023';
   END IF;

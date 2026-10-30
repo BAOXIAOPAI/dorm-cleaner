@@ -26,8 +26,14 @@ BEGIN
  task:=public.create_cleaning_task(did,leader_id,'push-task','',ARRAY[leader_id,member_id,(b#>>'{member,id}')::uuid,(c#>>'{member,id}')::uuid]);
  registration:=public.register_push_installation(did,leader_id,device_a,'registrationLeader','0.3.4');
  PERFORM pg_temp.assert_true((registration->>'bindingEpoch')::bigint=1,'first device epoch');
+ PERFORM public.register_push_installation(did,leader_id,device_a,repeat('r',256),'0.3.4');
+ PERFORM pg_temp.expect_error(format('select public.register_push_installation(%L,%L,%L,%L,%L)',did,leader_id,device_a,repeat('r',257),'0.3.4'),'无效');
+ PERFORM pg_temp.expect_error(format('select public.register_push_installation(%L,%L,%L,%L,%L)',did,leader_id,device_a,'bad/rid/','0.3.4'),'无效');
+ -- Restore the original route before checking idempotent binding below.
  registration:=public.register_push_installation(did,leader_id,device_a,'registrationLeader','0.3.4');
- PERFORM pg_temp.assert_true((registration->>'bindingEpoch')::bigint=1,'identical register is idempotent');
+ epoch:=(registration->>'bindingEpoch')::bigint;
+ registration:=public.register_push_installation(did,leader_id,device_a,'registrationLeader','0.3.4');
+ PERFORM pg_temp.assert_true((registration->>'bindingEpoch')::bigint=epoch,'identical register is idempotent');
  PERFORM pg_temp.expect_error(format('select public.register_push_installation(%L,%L,%L,%L,%L)',did,member_id,device_b,'registrationOther','0.3.4'),'无权');
  PERFORM pg_temp.expect_error('select * from dorm_private.push_installations','permission denied');
  PERFORM pg_temp.expect_error('select public.claim_push_notifications(10)','permission denied');
