@@ -6,7 +6,7 @@
 
 ## 1. 安装到安卓手机
 
-1. 打开[苏宿固定下载页](https://susu-android-download.qyy197.chatgpt.site)，点击“下载安卓版”，以页面显示的版本和包大小为准。无需私有 GitHub 仓库权限，只需下载 `.apk`。
+1. 打开[苏宿固定下载页](https://baoxiaopai.github.io/susu-downloads/)，点击“下载安卓版”，以页面显示的版本和包大小为准。该站由 GitHub Pages 托管，不依赖 GPT 账号。无需私有 GitHub 仓库权限，只需下载 `.apk`。
 2. 把这个固定网址或页面里的二维码分享给室友，室友可在手机浏览器直接下载。如果在电脑上下载，也可以通过数据线或文件传输工具发到手机。
 3. 在手机“文件管理”或“下载”中点开 APK，按系统提示安装。如果提示此来源无安装权限，进入提示中的“设置”，允许当前用于打开 APK 的浏览器或文件管理器安装应用，再返回继续。不同品牌的名称可能是“允许来自此来源的应用”或“安装未知应用”。这是按来源授权的 Android 安装流程，见 [Android 官方说明](https://developer.android.com/distribute/marketing-tools/alternative-distribution)。
 4. 安装后打开 **苏宿**。无需安装 Expo Go，也不需要电脑开着开发服务；使用云端协作时，手机需联网。

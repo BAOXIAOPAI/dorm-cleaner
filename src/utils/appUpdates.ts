@@ -1,4 +1,4 @@
-export const DOWNLOAD_PAGE_URL = 'https://susu-android-download.qyy197.chatgpt.site';
+export const DOWNLOAD_PAGE_URL = 'https://baoxiaopai.github.io/susu-downloads';
 export const RELEASE_MANIFEST_URL = `${DOWNLOAD_PAGE_URL}/latest.json`;
 
 export interface AndroidRelease {

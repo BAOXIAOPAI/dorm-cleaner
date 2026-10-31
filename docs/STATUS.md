@@ -1,5 +1,7 @@
 # 项目交接记录
 
+2026-10-31 下载站迁入 [GitHub Pages](https://baoxiaopai.github.io/susu-downloads/)，源码与 APK 位于公开发行仓库，不依赖 GPT 账号。旧站暂时保留兼容 0.3.4 内置更新入口；下一次 APK 才会采用已修改的源码新地址，详见 [独立托管说明](DOWNLOAD_HOSTING.md)。
+
 ## 2026-10-31：0.3.4 消息与诊断日志已发布
 
 当前[固定下载站](https://susu-android-download.qyy197.chatgpt.site/)已更新为 **0.3.4 / versionCode 7**。[公开 Release](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.4-preview.1)提供签署 APK、校验值、构建来源及指南；[私有回滚 Release](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.4-preview.1)保留源码标签、来源及指南，链接同一公开 APK。源提交为 `b26071a`；[检查流水线](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41088987402)和[原生构建](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41088987774)均通过。APK 的 v2/v3 签名、版本、包名、华为资源、云端公开配置、字体及 ZIP CRC 已核验；SHA-256 为 `9d73b708b0407f4a0806002b1412e68acb21194616982291aba55970d3f54609`，大小 64,846,519 字节，公开远端摘要一致。下载站版本 3 已部署成功，线上清单已通过应用解析函数验证，code 6 可升级、code 7 不重复提示。
