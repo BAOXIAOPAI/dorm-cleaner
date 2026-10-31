@@ -38,6 +38,10 @@ HTTP 头只放 `v1.<秒时间戳>.<随机 UUID>.<HMAC-SHA256>`，不放 Vault �
 
 线上验证记录见本次交付进度；隔离数据库回归 `tests/pushScheduler.integration.sql` 保留平台式宽松 HTTP 表 ACL，使用 SQL stub 验证门控、HMAC 篡改 / 过期 / 未来 / 重放 / 用途与权限，绝不发送网络请求。`tests/dispatchHandler.test.cjs` 验证实际 Edge handler 的旧凭据拒绝、预检无派发、脱敏返回及正常派发。不要在真实项目运行集成测试 SQL。
 
+## 2026-11-01 运行补验
+
+北京时间 11 月 1 日 00:36 的只读巡检确认：两个分钟任务过去 24 小时各有 1,440 次 succeeded，无失败记录；日清理任务已于北京时间 10 月 31 日 03:15 自动运行成功。此前“日计划首次记录待观察”现已补验，但不把函数成功等同于未到期资料已经执行保留期删除。派发仍为 `enabled=false`、`mode=NULL`，活跃设备登记为 0，没有启用发送。详情见 [发布后巡检](POST_RELEASE_AUDIT_20261101.md)。
+
 需要回退时执行 `push_cron.rollback.sql`，关闭发送开关并仅取消这三个精确命名的任务，保留业务数据、消息、设备和 Vault 秘密。只回退 APK 不会自动取消服务端任务。
 
 参考：[Supabase 定时调用 Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)、[Supabase Cron](https://supabase.com/docs/guides/cron)、[Vault](https://supabase.com/docs/guides/database/vault)。
