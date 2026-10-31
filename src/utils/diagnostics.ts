@@ -1,16 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { APP_CONFIG } from '../config';
+import { appRuntime } from './appRuntime';
 import { getSupabaseClient } from '../api/supabaseClient';
 import { DiagnosticCategory, DiagnosticErrorEvents, DiagnosticErrorUtils, DiagnosticJournal, DiagnosticSnapshot, diagnosticReportText, installDiagnosticHandlers } from './diagnosticsCore';
 
-const journal = new DiagnosticJournal(AsyncStorage, {
-  appVersion: Constants.nativeAppVersion || Constants.expoConfig?.version,
-  buildVersion: Constants.nativeBuildVersion,
-  platform: Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'web',
-  osVersion: String(Platform.Version || 'unknown'),
-});
+const journal = new DiagnosticJournal(AsyncStorage, appRuntime);
 
 export function setDiagnosticIdentity(identity: { mode: 'mock' | 'cloud'; dormId: string; memberId: string } | null): void {
   journal.setScope(identity ? `${identity.mode}:${identity.dormId}:${identity.memberId}` : 'device');

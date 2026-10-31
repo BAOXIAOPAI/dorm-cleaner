@@ -1,6 +1,6 @@
 {
   "name": "dorm-cleaner",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "宿舍清洁管理安卓应用 - 按需排班与事件驱动投票提醒工具",
   "main": "index.js",
   "scripts": {

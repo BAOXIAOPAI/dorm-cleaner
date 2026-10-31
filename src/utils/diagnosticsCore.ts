@@ -50,6 +50,9 @@ export function diagnosticCode(error: unknown, explicit?: string): DiagnosticCod
   const status = readField(error, 'status');
   const statusCode = typeof status === 'number' ? `HTTP${status}` : '';
   if (codeSet.has(statusCode)) return statusCode as DiagnosticCode;
+  // Auth also uses this error for HTTP 5xx. Only status 0 means no usable
+  // response; it cannot distinguish DNS, TLS, routing or an aborted fetch.
+  if (readField(error, 'name') === 'AuthRetryableFetchError' && status === 0) return 'NETWORK';
   switch (readField(error, 'name')) {
     case 'TypeError': return 'TYPE_ERROR';
     case 'ReferenceError': return 'REFERENCE_ERROR';

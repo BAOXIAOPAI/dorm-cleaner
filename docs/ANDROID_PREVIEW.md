@@ -78,9 +78,9 @@ CI 执行 frozen install → 类型/业务回归 → Expo prebuild（不重新�
 
 ## 构建产物与本机签名
 
-Actions artifact 名为 `hezhu-android-unsigned-<version>-<commit>`，保存 14 天，包含：
+从 0.3.5 源码准备版开始，Actions artifact 名为 `susu-android-unsigned-<version>-<commit>`，保存 14 天，包含：
 
-- `hezhu-android-unsigned-<version>-<commit>.apk`：尚不能安装的原生构建结果。
+- `susu-android-unsigned-<version>-<commit>.apk`：尚不能安装的原生构建结果。
 - `apksigner.jar`：runner 预装 Android SDK Build Tools 35.0.0 的官方签名工具。
 - `SHA256SUMS`：APK 和工具的 SHA-256。
 - `BUILD_README.md`：包名、版本、提交、签名界限与验收说明。
@@ -91,7 +91,7 @@ Actions artifact 名为 `hezhu-android-unsigned-<version>-<commit>`，保存 14 
 node scripts/sign-android-preview.cjs /absolute/path/to/downloaded-artifact
 ```
 
-签署产物位于 `dist/android-preview/hezhu-<version>-preview.apk`，附有 `.sha256`、`.build.json` 和 `SIGNATURE.txt`。脚本要求输入目录只有一个 APK，文件名必须与构建说明中的版本及提交一致；输出名采用产物版本，来源 sidecar 保存完整提交、versionCode、源和签后 hash 与证书指纹，不受本机 checkout 版本影响。
+签署产物位于 `dist/android-preview/susu-<version>-preview.apk`，附有 `.sha256`、`.build.json` 和 `SIGNATURE.txt`。脚本要求输入目录只有一个 APK，文件名必须与构建说明中的版本及提交一致；输出名采用产物版本，来源 sidecar 保存完整提交、versionCode、源和签后 hash 与证书指纹，不受本机 checkout 版本影响。旧 `hezhu` 前缀的 unsigned artifact 仍可按原版本验证并签署为 `susu` 文件名；包名、私钥、证书和 `hezhu-preview` alias 保持不变。公开已发布的 0.3.4 附件仍保留原名，不覆盖或替换。
 
 私有签名在项目下被 Git 忽略的 `.android-signing/`，目录权限 700、密钥和密码文件权限 600；不能提交或作为 Release 附件。应将整个目录另行安全备份；丢失签名后无法覆盖升级同包名的现有安装。
 

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { DiagnosticJournal, diagnosticReportText, diagnosticCode, diagnosticFrames, installDiagnosticHandlers } = require('../src/utils/diagnosticsCore.ts');
+const { AuthRetryableFetchError } = require('@supabase/supabase-js');
 const runtime = { appVersion: '0.3.4', buildVersion: '7', platform: 'android', osVersion: '14' };
 const start = Date.parse('2026-10-30T00:00:00.000Z');
 function setup(options = {}) {
@@ -47,6 +48,17 @@ test('only known error codes and source coordinates are retained', () => {
   assert.equal(diagnosticCode('PIN=654321', 'PIN=654321'), 'UNKNOWN');
   assert.deepEqual(diagnosticFrames({ stack: 'Error: at App.tsx:1:2\n    at func (/tmp/secret/App.tsx:0:2)\n    at func (/tmp/secret/App.tsx:1:0)' }), []);
   assert.equal(diagnosticFrames({ stack: Array.from({ length: 30 }, (_, i) => ` at App.tsx:${i + 1}:2`).join('\n') }).length, 8);
+});
+
+test('only Auth fetch failures without a response become NETWORK; HTTP and unknown errors remain distinct', () => {
+  assert.equal(diagnosticCode(new AuthRetryableFetchError('Network request failed with private-token', 0)), 'NETWORK');
+  for (const status of [500, 502, 503, 504]) {
+    assert.equal(diagnosticCode(new AuthRetryableFetchError('server failure', status)), `HTTP${status}`);
+  }
+  for (const error of [{ status: 0 }, { name: 'AuthUnknownError', status: 0 }, { name: 'AuthRetryableFetchError' }, { name: 'AuthRetryableFetchError', status: '0' }]) {
+    assert.equal(diagnosticCode(error), 'UNKNOWN');
+  }
+  assert.equal(diagnosticCode(new TypeError('arbitrary application error')), 'TYPE_ERROR');
 });
 
 test('malicious error getters cannot break application error handling', async () => {

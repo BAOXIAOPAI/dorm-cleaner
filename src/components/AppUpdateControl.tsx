@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Button, Sheet, Text, ui } from '../ui';
 import { useFeedback } from './FeedbackProvider';
 import { AndroidRelease, canUpgrade, DOWNLOAD_PAGE_URL, fetchAndroidRelease } from '../utils/appUpdates';
+import { appRuntime } from '../utils/appRuntime';
 
 export function AppUpdateControl() {
   const [visible, setVisible] = useState(false);
@@ -12,10 +13,10 @@ export function AppUpdateControl() {
   const [error, setError] = useState('');
   const lock = useRef(false);
   const { notify } = useFeedback();
-  const version = Constants.nativeAppVersion || Constants.expoConfig?.version || '未知';
+  const version = appRuntime.appVersion;
   const installed = {
     packageName: Constants.expoConfig?.android?.package || '',
-    versionCode: Number(Constants.nativeBuildVersion), sdk: Number(Platform.Version),
+    versionCode: Number(appRuntime.buildVersion), sdk: Number(Platform.Version),
   };
   const available = Platform.OS === 'android' && release && canUpgrade(release, installed);
   const openDownload = async () => {

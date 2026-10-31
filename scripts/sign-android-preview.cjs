@@ -47,9 +47,10 @@ function inspectArtifact(directory) {
   const apkName = apks[0].name;
   if (!verified.has(apkName) || !verified.has('apksigner.jar')) throw new Error('Verified APK or official signing tool is missing');
   const metadata = parseBuildMetadata(fs.readFileSync(path.join(dir, 'BUILD_README.md'), 'utf8'));
-  const expectedName = `hezhu-android-unsigned-${metadata.versionName}-${metadata.commit.slice(0, 7)}.apk`;
-  if (apkName !== expectedName) throw new Error('APK filename does not match its build version and commit metadata');
-  return { dir, apkName, signedName: `hezhu-${metadata.versionName}-preview.apk`, apkSha256: verified.get(apkName), apksignerSha256: verified.get('apksigner.jar'), metadata };
+  // Keep historical unsigned artifacts usable for rollback with the fixed key.
+  const expectedNames = ['susu', 'hezhu'].map(prefix => `${prefix}-android-unsigned-${metadata.versionName}-${metadata.commit.slice(0, 7)}.apk`);
+  if (!expectedNames.includes(apkName)) throw new Error('APK filename does not match its build version and commit metadata');
+  return { dir, apkName, signedName: `susu-${metadata.versionName}-preview.apk`, apkSha256: verified.get(apkName), apksignerSha256: verified.get('apksigner.jar'), metadata };
 }
 
 function createProvenance(artifact, signedName, signedSha256, certificateSha256, signedAt = new Date().toISOString()) {

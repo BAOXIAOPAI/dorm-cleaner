@@ -48,6 +48,31 @@ test('missing RPC data is distinguishable from an unrecognised server error code
   await assert.rejects(provider.getDormDetails('dorm-a'), error => error.code === 'UNKNOWN' && !JSON.stringify(error).includes('private-token'));
 });
 
+test('anonymous Auth network failure reaches diagnostics and shows a fixed reason without raw response text', async () => {
+  const { AuthRetryableFetchError } = require('@supabase/supabase-js');
+  const values = new Map();
+  const journal = new DiagnosticJournal({ getItem: async key => values.get(key) ?? null, setItem: async (key, value) => { values.set(key, value); } }, { appVersion: '0.3.4', buildVersion: '7', platform: 'android' });
+  let rpcCalls = 0;
+  client = { auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    signInAnonymously: async () => ({ error: new AuthRetryableFetchError('PIN=654321 Bearer private-token https://private.invalid', 0) }),
+  }, rpc: async () => { rpcCalls++; } };
+  let failure;
+  await assert.rejects(provider.joinOrCreateDorm({ dormCode: 'private-code', memberName: 'private-name', pinCode: '654321', isCreating: true }), error => {
+    failure = error;
+    assert.equal(error.code, 'NETWORK');
+    assert.match(error.message, /当前网络未能连接云端登录服务/);
+    return true;
+  });
+  await journal.record('auth', failure);
+  const exported = diagnosticReportText((await journal.snapshot()).report);
+  assert.equal(JSON.parse(exported).entries[0].code, 'NETWORK');
+  for (const secret of ['654321', 'private-token', 'private.invalid', 'private-code', 'private-name']) {
+    assert.ok(!failure.message.includes(secret)); assert.ok(!exported.includes(secret));
+  }
+  assert.equal(rpcCalls, 0);
+});
+
 test('preserved cloud codes reach diagnostic reports while server messages and credentials do not', async () => {
   const values = new Map();
   const journal = new DiagnosticJournal({ getItem: async key => values.get(key) ?? null, setItem: async (key, value) => { values.set(key, value); } }, { appVersion: '0.3.4', platform: 'android' });

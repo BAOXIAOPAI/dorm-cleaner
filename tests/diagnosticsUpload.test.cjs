@@ -6,9 +6,12 @@ const values = new Map();
 let sessionProvider = async () => ({ data: { session: { access_token: 'private-old-session-token' } }, error: null });
 const client = { auth: { getSession: () => sessionProvider() } };
 Module._load = function (name, parent, main) {
+  if (parent?.filename.endsWith('/src/utils/appRuntime.ts')) {
+    if (name === 'expo-constants') return { expoConfig: { version: '0.3.4', android: { versionCode: 7 } } };
+    if (name === 'react-native') return { Platform: { OS: 'android', Version: 34 } };
+  }
   if (parent?.filename.endsWith('/src/utils/diagnostics.ts')) {
     if (name === '@react-native-async-storage/async-storage') return { getItem: async key => values.get(key) ?? null, setItem: async (key, value) => { values.set(key, value); } };
-    if (name === 'expo-constants') return { nativeAppVersion: '0.3.4', nativeBuildVersion: '7' };
     if (name === 'react-native') return { Platform: { OS: 'android', Version: 34 } };
     if (name === '../config') return { APP_CONFIG: { SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'public-client-key' } };
     if (name === '../api/supabaseClient') return { getSupabaseClient: () => client };
@@ -27,6 +30,8 @@ async function prepare(id) {
 
 test('diagnostic upload only sends the safe report and fixes the request to its captured session', async () => {
   const snapshot = await prepare('a'); let calls = 0;
+  assert.equal(snapshot.report.buildVersion, '7');
+  assert.equal(snapshot.report.entries[0].buildVersion, '7');
   global.fetch = async (url, options) => {
     calls++; assert.equal(url, 'https://example.invalid/rest/v1/rpc/submit_diagnostic_report');
     assert.equal(options.headers.Authorization, 'Bearer private-old-session-token');

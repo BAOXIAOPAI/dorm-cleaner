@@ -71,12 +71,12 @@ const metadataReadme = ({ version = '0.1.0', versionCode = 1, commit = '5d52f21'
   `# 合住 Android 体验版 · 未签名构建产物\n\n- 包名：com.dorm.cleaner.preview\n- 版本：${version} (${versionCode})\n- 提交：${commit}\n- 构建时间：2026-10-29T02:30:00.000Z\n\n这份 APK 尚未签名，不能直接安装。\n`;
 
 // Only public fake artifacts are used here. No JVM/keytool or signing material is touched.
-function artifactFixture(t, options) {
+function artifactFixture(t, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hezhu-artifact-check-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const readme = metadataReadme(options);
   const metadata = parseBuildMetadata(readme);
-  const apkName = `hezhu-android-unsigned-${metadata.versionName}-${metadata.commit.slice(0, 7)}.apk`;
+  const apkName = `${options.prefix || 'susu'}-android-unsigned-${metadata.versionName}-${metadata.commit.slice(0, 7)}.apk`;
   const contents = { [apkName]: 'fixture unsigned APK bytes', 'apksigner.jar': 'fixture official tool bytes' };
   for (const [name, bytes] of Object.entries(contents)) fs.writeFileSync(path.join(dir, name), bytes);
   fs.writeFileSync(path.join(dir, 'BUILD_README.md'), readme);
@@ -90,10 +90,18 @@ test('preview signing derives the old artifact version from its build metadata, 
   const fixture = artifactFixture(t, { version, versionCode: 1 });
   const artifact = inspectArtifact(fixture.dir);
   assert.equal(artifact.metadata.versionName, version);
-  assert.equal(artifact.signedName, `hezhu-${version}-preview.apk`);
-  assert.notEqual(artifact.signedName, `hezhu-${checkoutVersion}-preview.apk`);
+  assert.equal(artifact.signedName, `susu-${version}-preview.apk`);
+  assert.notEqual(artifact.signedName, `susu-${checkoutVersion}-preview.apk`);
   assert.equal(artifact.apkSha256, checksum(fixture.contents[fixture.apkName]));
   assert.equal(artifact.apksignerSha256, checksum(fixture.contents['apksigner.jar']));
+});
+
+test('historical hezhu artifacts remain verifiable and new signed output uses susu', (t) => {
+  const fixture = artifactFixture(t, { prefix: 'hezhu', version: '0.3.4', versionCode: 7 });
+  const artifact = inspectArtifact(fixture.dir);
+  assert.equal(artifact.apkName, fixture.apkName);
+  assert.equal(artifact.signedName, 'susu-0.3.4-preview.apk');
+  assert.equal(artifact.metadata.packageName, 'com.dorm.cleaner.preview');
 });
 
 test('preview signing rejects mixed APK directories even if the extra APK is not in checksums', (t) => {

@@ -36,7 +36,12 @@ export class SupabaseDataProvider implements IDataProvider {
     if (!data.session) {
       const result = await this.client.auth.signInAnonymously();
       if (result.error) {
-        throw cloudError(result.error, `无法建立云端登录，请检查网络及 Supabase 匿名登录设置：${result.error.message}`);
+        const code = diagnosticCode(result.error);
+        const reason = code === 'NETWORK' ? '当前网络未能连接云端登录服务，请稍后重试'
+          : code === 'HTTP429' || code === 'RATE_LIMITED' ? '请求过于频繁，请稍后重试'
+          : code === 'HTTP401' || code === 'HTTP403' || code === 'PERMISSION' ? '云端登录被拒绝，请联系开发者核对服务设置'
+          : '请稍后重试，并导出诊断日志反馈';
+        throw cloudError(result.error, `无法建立云端登录：${reason}（错误码：${code}）`);
       }
     }
     return this.rpc<Identity>('join_or_create_dorm', {

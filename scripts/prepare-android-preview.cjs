@@ -79,7 +79,7 @@ function collect() {
   if (!/^(?:[0-9a-f]{40}|local)$/.test(commit)) throw new Error('Unexpected build commit metadata.');
   const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
   if (!sdk) throw new Error('Android SDK path is unavailable.');
-  const artifactName = `hezhu-android-unsigned-${version}-${commit.slice(0, 7)}`;
+  const artifactName = `susu-android-unsigned-${version}-${commit.slice(0, 7)}`;
   const apkName = `${artifactName}.apk`;
   const output = path.join(ROOT, 'dist/android-preview');
   fs.mkdirSync(output, { recursive: true });
