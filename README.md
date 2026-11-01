@@ -8,7 +8,7 @@ React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务�
 
 ## 快速体验
 
-安卓安装包：[苏宿固定下载页](https://susu-android-download.qyy197.chatgpt.site)。可直接把这个地址分享给室友，无需私有仓库权限。更新与通知的实际进度见[实施记录](docs/RELEASE_AND_NOTIFICATION_PROGRESS.md)。
+安卓安装包：[苏宿固定下载页](https://baoxiaopai.github.io/susu-downloads/)。可直接把这个地址分享给室友，无需私有仓库权限。0.3.7“苏宿云端体验”可覆盖 build3，服务端每 15 分钟处理后台通知；厂商通道与真机验收边界见 [0.3.7 交付记录](docs/operations/VERSION_0.3.7_NOTIFICATIONS.md)。
 
 普通用户的安装、创建寝室、邀请室友和日常操作见 [用户指南](docs/USER_GUIDE.md)。
 
@@ -36,7 +36,7 @@ pnpm web --host lan --port 8081
 - 宿舍创建、凭邀请码加入、任务创建、排班排序、投票、舍长裁决、完成打扫、清洁历史。
 - 本机演示数据持久化到当前浏览器或手机的本地存储；不同设备、不同浏览器和不同网页来源的数据相互独立。清除站点数据或卸载应用会删除本机数据。
 - 云端实现使用 Supabase 匿名身份、服务端 PIN 校验、宿舍数据隔离和事务 RPC；需要按 [数据库说明](docs/DATABASE.md) 部署新数据库并开启匿名登录，不能只填 Key。
-- Android 通知在应用收到状态更新后发送本地提醒，需获得系统通知权限；Web 主要体验应用内提示。当前没有服务端远程推送，关闭应用后不能保证收到通知。
+- CloudBase 0.3.7 云端体验包已开启服务端后台推送，用户同意后登记设备；投票与待办支持系统横幅，结果与完成使用普通渠道。华为厂商通道仍待接通核验，不能保证进程清除后的离线通知。旧 Supabase 体验包仍不承诺可靠后台送达，Web 主要体验应用内提示。
 - 群机器人联动、拍照存证和可靠后台推送尚未交付，不作为本轮验收能力。
 
 ## 开发检查与打包
@@ -47,7 +47,7 @@ pnpm export:web
 pnpm export:android
 ```
 
-导出目录分别为 `dist/web` 和 `dist/android`。Android 导出只验证 JS/资源打包，**不是可安装 APK**。当前体验包采用 GitHub Actions 的 Android SDK 构建并在本机私有签名，使用独立包名 `com.dorm.cleaner.preview`，无需 EAS 登录。见 [Android 体验包指南](docs/ANDROID_PREVIEW.md)；EAS 备用路线见 [部署指南](docs/DEPLOY_GUIDE.md)。
+导出目录分别为 `dist/web` 和 `dist/android`。Android 导出只验证 JS/资源打包，**不是可安装 APK**。CloudBase 体验包由 GitHub Actions 构建，使用独立包名 `com.dorm.cleaner.cloudbaseverify` 并沿用 build3 模板测试签名。原 `com.dorm.cleaner.preview` 包使用独立私有签名，两者不能互相覆盖。见 [Android 体验包指南](docs/ANDROID_PREVIEW.md)；EAS 备用路线见 [部署指南](docs/DEPLOY_GUIDE.md)。
 
 GitHub Actions 另建一次性 PostgreSQL 17 测试库，执行云端权限与事务回归，不连接真实 Supabase。已有本地 PostgreSQL 时，可在独立的临时空库运行同一脚本：
 
