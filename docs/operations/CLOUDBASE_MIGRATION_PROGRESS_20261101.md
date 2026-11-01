@@ -32,10 +32,11 @@
 - 三个版本化迁移已应用并核对远端历史：`20261101070000`、`20261101071000`、`20261101072000`。pgcrypto 已实际安装成功。
 - 真实匿名登录有 access_token / refresh_token，JWT role=`anon`。两次新匿名登录的 sub 在 `auth.users` 中匹配数为 0；不能再要求该表存在记录，或为匿名身份建立引用该表的外键。
 - 网关传入 PG 的 claims 比原令牌少（例如 `client_type` 未出现）。最终校验网关验证后的真实 sub、目标 aud、未到期 exp、role、匿名标记；公开 key 的固定 sub=`anon` 和 service 身份被拒绝。没有修改平台 auth 表、放开私有表或授予匿名管理权限。
+- 本机退出保留随机安装 ID，重新匿名登录实测恢复同一个 sub。这是安装身份连续性验证，**不等于已完成生产成员切换**。后续不能照搬“signOut 后创建新匿名用户”的旧假设，须另测昵称/PIN 重绑、同机换成员、跨设备和重装恢复。
 - 角色 anon 的 PostgreSQL `42501` 在真实 HTTP 链路返回 **401**、`code=DATABASE_42501`。客户端将其作为 PERMISSION，避免错误触发 token 刷新。
 - `node scripts/verify-cloudbase.cjs` 的 7 项真实客户端回归通过：匿名/PIN RPC、错误 PIN 恢复、跨身份拒绝、公开 key 拒绝、重启恢复、refresh token 轮换、本机退出后安装身份不变。仅保存脱敏报告到 `dist/cloudbase-verification/report.json`。
-- `pnpm check`、`pnpm export:web`、`pnpm export:android` 通过；独立验证模式 Android 资源导出通过。完整 SQL 权限/锁定/回滚回归已加入隔离 CI 数据库，不在目标 CloudBase 执行测试初始化 SQL。
-- 实际浏览器操作已覆盖网络选择、开始验证、失败提示和报告入口；localhost 登录失败。目标无 localhost 白名单，尝试添加 `localhost:8092` 被平台拒绝：`[CreateAuthDomain] 当前套餐无法执行此操作`。未升级套餐；浏览器成功登录仍待解决，不能记录为通过。原生 APK 不发送浏览器 Origin，须单独真机验证。
+- `pnpm check` 共 120 项通过，`pnpm export:web`、`pnpm export:android` 通过；独立验证模式 Android 资源导出通过。完整 SQL 权限/锁定/回滚回归和原 Supabase 数据库回归均已在 [CI](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41283456944) 的两个全新 PostgreSQL 测试库通过，不在目标 CloudBase 执行测试初始化 SQL。
+- 实际浏览器操作已覆盖网络选择、开始验证、失败提示和报告复制；localhost 登录出现 NETWORK。目标无 localhost 白名单，尝试添加 `localhost:8092` 被平台拒绝：`[CreateAuthDomain] 当前套餐无法执行此操作`。但同 Origin 的终端登录返回 200，因此**未确定浏览器失败原因**，不能仅凭域名配置就归因。未升级套餐；浏览器成功登录仍待解决，不能记录为通过。原生 APK 须单独真机验证。
 
 ## 启动和手机交付
 
@@ -49,3 +50,7 @@ node scripts/cloudbase-verify-env.cjs export --platform android --output-dir dis
 独立构建工作流为 `.github/workflows/cloudbase-verification.yml`，从 GitHub 仓库变量读取公开 key。安装包名为 `com.dorm.cleaner.cloudbaseverify`、应用名“苏宿连接验证”，与 `com.dorm.cleaner.preview` 并排安装，不覆盖原应用、不使用原签名私钥。该合成测试包使用模板测试证书，不是正式业务发行包。
 
 手机验收：两部设备分别关闭 VPN，在移动流量、校园 Wi-Fi 下选择对应网络并开始验证；导出报告；彻底关闭并重新打开后再执行一次，应显示恢复上次身份。不能用本轮开发机通过替代该结果。
+
+切换普通构建与验证构建时须清 Metro 缓存；已实测不清缓存会复用先前内联的 EXPO_PUBLIC 值。专用脚本对 start/export 自动传 `--clear`；Android CI 为全新 checkout，验证包构建不复用普通包缓存。
+
+本轮按 CloudBase code-review 完成人工语义检查：仅用官方 HTTP 契约；无管理 key、整包 headers/env/JWT 回显；私有表故意采用无客户端 GRANT、无直接访问策略的封闭模式，全部访问由校验真实身份的 SECURITY DEFINER RPC 完成；没有用客户端角色判断替代数据库授权。Auth 表缺失记录的实测修正保留为后续迁移的明确约束。

@@ -26,6 +26,9 @@ if (require.main === module) {
   const { spawnSync } = require('node:child_process');
   const args = process.argv.slice(2);
   if (!args.length) throw new Error('Pass an Expo command, e.g. start --web --host lan');
+  // Expo 52's production Babel cache can retain inlined EXPO_PUBLIC values
+  // when switching from the normal build in this same checkout.
+  if (['start', 'export'].includes(args[0]) && !args.includes('--clear')) args.push('--clear');
   const result = spawnSync(process.execPath, [require.resolve('expo/bin/cli'), ...args], {
     env: verificationEnv(), stdio: 'inherit', cwd: path.resolve(__dirname, '..'),
   });

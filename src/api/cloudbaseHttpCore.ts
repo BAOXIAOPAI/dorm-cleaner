@@ -101,14 +101,14 @@ export class CloudBaseHttpClient {
           body: JSON.stringify(body),
         });
         if (!response.ok) {
-        const status = response.status;
-        // PG permission errors for role=anon use HTTP 401 too. They must never
-        // trigger token refresh. Read only the code; discard all server prose.
-        let errorCode: unknown;
-        try { errorCode = object(await response.json())?.code; } catch { /* Status still classifies non-JSON errors. */ }
-        throw new CloudBaseHttpError(errorCode === 'DATABASE_42501' || errorCode === '42501' ? 'PERMISSION'
-          : status === 401 ? 'HTTP401' : status === 403 ? 'HTTP403'
-          : status === 429 ? 'HTTP429' : 'HTTP_ERROR', phase, status);
+          const status = response.status;
+          // PG permission errors for role=anon use HTTP 401 too. They must never
+          // trigger token refresh. Read only the code; discard all server prose.
+          let errorCode: unknown;
+          try { errorCode = object(await response.json())?.code; } catch { /* Status still classifies non-JSON errors. */ }
+          throw new CloudBaseHttpError(errorCode === 'DATABASE_42501' || errorCode === '42501' ? 'PERMISSION'
+            : status === 401 ? 'HTTP401' : status === 403 ? 'HTTP403'
+            : status === 429 ? 'HTTP429' : 'HTTP_ERROR', phase, status);
         }
         try { return await response.json(); }
         catch { throw new CloudBaseHttpError('INVALID_RESPONSE', phase); }
