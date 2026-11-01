@@ -7,6 +7,11 @@ const params={dormCode:' abcdef ',memberName:' 甲 ',pinCode:'123456',isCreating
 const snapshot=who=>({details:{dorm:who.dorm,members:[who.member],tasks:[],logs:[]},notifications:{items:[],unread:0}});
 const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function setup(handler){const calls=[];const client={ensureSession:async()=>({}),logout:async()=>{},rpc:async(name,args)=>{calls.push({name,args});return handler(name,args);}};return {provider:new CloudBaseDataProvider(client),calls,client};}
+test('manual roster edits use the additive immediate-reassignment RPC',async()=>{
+ const who=identity(2);const s=setup(async name=>name==='join_or_create_dorm'?who:null);
+ await s.provider.joinOrCreateDorm(params);await s.provider.updateTaskRoster(id(9),[id(3)],who.member.id);
+ assert.deepEqual(s.calls.at(-1),{name:'configure_task_roster',args:{p_task_id:id(9),p_actor_id:who.member.id,p_member_ids:[id(3)]}});
+});
 test('business provider shares one authorized snapshot between dorm and personal messages',async()=>{
  const who=identity(2),gate=defer();let syncs=0;
  const s=setup(async name=>name==='join_or_create_dorm'?who:(syncs++,await gate.promise,snapshot(who)));

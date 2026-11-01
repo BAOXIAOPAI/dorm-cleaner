@@ -2,7 +2,7 @@ name: Build CloudBase business preview APK
 
 on:
   push:
-    branches: [codex/cloudbase-migration-phase-b]
+    branches: [codex/cloudbase-migration-phase-b, codex/manual-task-rosters]
   workflow_dispatch:
 
 permissions:

@@ -94,8 +94,10 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const details = await provider.getDormDetails(identity.dorm.id, { force });
       if (version === generation.current && request === refreshSequence.current) applyDetails(details, identity.member, true);
     } catch (err) {
-      void record('sync', err);
-      if (version === generation.current && request === refreshSequence.current) setError(messageOf(err));
+      if (version === generation.current && request === refreshSequence.current) {
+        // Several consumers can await the same failed snapshot; record it once.
+        void record('sync', err); setError(messageOf(err));
+      }
     } finally { setPendingRequests((count) => count - 1); }
   }, [provider, applyDetails]);
   const refreshData = useCallback(() => synchronize(true), [synchronize]);

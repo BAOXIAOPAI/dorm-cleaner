@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Bell, X } from 'lucide-react-native';
+import { Bell } from 'lucide-react-native';
 import { useDorm } from '../context/DormContext';
 import { useNotifications } from '../context/NotificationContext';
 import { MemberMessage } from '../utils/messageCore';
 import { bindDiagnosticRecorder } from '../utils/diagnostics';
+import { APP_CONFIG } from '../config';
 import { enableRemotePush, getRemotePushStatus, PushStatus, startRemotePushSession, stopRemotePushSession, subscribePushEvents, subscribePushStatus } from '../utils/pushRuntime';
 import { Button, Sheet, Text, ui } from '../ui';
 import { colors as c } from '../ui/theme';
@@ -63,9 +64,11 @@ export function NotificationCenter({ onOpenTask }: Props) {
     });
   }, [isMockMode, resolve, refresh, markRead, onOpenTask]);
   useEffect(() => {
-    if (!banner) return;
-    const timer = setTimeout(dismissBanner, 8000);
-    return () => clearTimeout(timer);
+    if (!banner || banner.memberId !== currentMember?.id || banner.dormId !== currentDorm?.id) return;
+    // Render at the app's modal root, rather than inside the header hierarchy.
+    // Seen IDs still prevent repeats; dismissing does not mark the inbox item read.
+    notify(banner.title, banner.body);
+    dismissBanner();
   }, [banner?.id]);
   const enable = async () => {
     if (busy || !currentDorm || !currentMember) return;
@@ -91,6 +94,7 @@ export function NotificationCenter({ onOpenTask }: Props) {
     </Pressable>
     <Sheet visible={visible} title="寝室消息" onClose={() => setVisible(false)}>
       {!isMockMode && <View style={s.push}>
+        {APP_CONFIG.CLOUDBASE_BUSINESS && <Text style={[ui.meta, { marginBottom: 8 }]}>前台同步后会弹出新消息提醒。后台系统推送尚未接通，关闭 App 后不会靠轮询提醒。</Text>}
         <Text style={ui.meta}>{statusText[pushStatus]}</Text>
         {Platform.OS === 'android' && !['unconfigured', 'unsupported'].includes(pushStatus) && <View style={s.actions}>
           {pushStatus === 'permission_denied' && <Button label="系统设置" variant="text" onPress={() => { void Linking.openSettings(); }} />}
@@ -106,10 +110,6 @@ export function NotificationCenter({ onOpenTask }: Props) {
       </Pressable>)}
       {items.length === 50 && <Text style={[ui.meta, { marginTop: 12 }]}>显示最近 50 条消息</Text>}
     </Sheet>
-    {banner && !visible && <View style={s.banner} accessibilityLiveRegion="polite">
-      <Pressable accessibilityRole="button" onPress={() => { void openMessage(banner); }} style={{ flex: 1, padding: 16 }}><Text style={{ fontSize: 15, marginBottom: 4 }}>{banner.title}</Text><Text numberOfLines={2} style={ui.meta}>{banner.body}</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="收起提醒" onPress={dismissBanner} style={s.bell}><X size={18} color={c.muted} /></Pressable>
-    </View>}
   </>;
 }
 const s = StyleSheet.create({
@@ -119,5 +119,4 @@ const s = StyleSheet.create({
   push: { paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: c.line }, actions: { flexDirection: 'row', justifyContent: 'flex-end' },
   message: { borderBottomWidth: 1, borderBottomColor: c.line, paddingVertical: 18, gap: 6 }, messageHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.accent }, time: { color: c.muted, fontSize: 11, marginTop: 4 },
-  banner: { position: 'absolute', top: 76, left: 16, right: 16, maxWidth: 580, alignSelf: 'center', backgroundColor: c.surface, borderWidth: 1, borderColor: c.control, borderRadius: 12, flexDirection: 'row', alignItems: 'center', zIndex: 50, elevation: 6 },
 });

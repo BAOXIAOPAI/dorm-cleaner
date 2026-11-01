@@ -122,11 +122,8 @@ export class MockDataProvider implements IDataProvider {
   }
 
   private appendWaitingMembers(local: LocalDorm, task: Task): void {
-    const members = task.rosters.map((roster) => this.member(local, roster.memberId));
-    for (const memberId of local.pendingRosterMembers[task.id] || []) {
-      if (!members.some((member) => member.id === memberId)) members.push(this.member(local, memberId));
-    }
-    task.rosters = makeRoster(task.id, members);
+    // Old saved pending enrollment lists are retained until settlement, then
+    // discarded. Only an explicit leader edit may enroll a member now.
     delete local.pendingRosterMembers[task.id];
   }
 
@@ -244,10 +241,6 @@ export class MockDataProvider implements IDataProvider {
         member = { id: this.id(database, 'member'), dormId: local.dorm.id, name, role: 'MEMBER', avatarColor: COLORS[local.members.length % COLORS.length], createdAt: this.timestamp() };
         local.members.push(member);
         local.pins[member.id] = pin;
-        for (const task of local.tasks) {
-          if (task.status === 'CLEAN') task.rosters = makeRoster(task.id, [...task.rosters.map((roster) => this.member(local, roster.memberId)), member]);
-          else (local.pendingRosterMembers[task.id] ||= []).push(member.id);
-        }
       }
       await this.commit(database, [local.dorm.id]);
       this.session = { dormId: local.dorm.id, memberId: member.id };
@@ -319,13 +312,15 @@ export class MockDataProvider implements IDataProvider {
       const database = clone(current);
       const { local, task } = this.findTask(database, taskId);
       this.actor(local, actorId, true);
-      if (task.status !== 'CLEAN') throw new Error('投票或待打扫期间不能修改排班');
       const members = this.rosterMembers(local, memberIdsInOrder);
-      if (members.length !== task.rosters.length || task.rosters.some((roster) => !memberIdsInOrder.includes(roster.memberId))) throw new Error('重排需要保留原队列中的所有成员');
-      const nextIndex = memberIdsInOrder.indexOf(task.rosters[task.currentRosterIndex]?.memberId);
-      if (nextIndex < 0) throw new Error('重排不能移除当前责任人');
+      if (task.status !== 'CLEAN') {
+        const poll = [...local.polls].reverse().find(item => item.taskId === taskId && item.status === (task.status === 'VOTING' ? 'ACTIVE' : 'APPROVED'));
+        if (!poll) throw new Error('找不到本轮投票');
+        poll.targetMemberId = members[0].id;
+      }
       task.rosters = makeRoster(task.id, members);
-      task.currentRosterIndex = nextIndex;
+      task.currentRosterIndex = 0;
+      delete local.pendingRosterMembers[task.id];
       await this.commit(database, [local.dorm.id]);
     });
   }

@@ -142,7 +142,7 @@ export class CloudBaseDataProvider implements IDataProvider {
     return this.write('create_cleaning_task', { p_dorm_id: p.dormId, p_actor_id: p.actorId, p_title: p.title, p_description: p.description, p_member_ids: p.rosterMemberIds });
   }
   async updateTaskRoster(taskId: string, ids: string[], actorId: string): Promise<void> {
-    await this.write('update_task_roster', { p_task_id: taskId, p_actor_id: actorId, p_member_ids: ids });
+    await this.write('configure_task_roster', { p_task_id: taskId, p_actor_id: actorId, p_member_ids: ids });
   }
   createPoll(p: Parameters<IDataProvider['createPoll']>[0]): Promise<Poll> {
     return this.write('create_cleaning_poll', { p_dorm_id: p.dormId, p_task_id: p.taskId, p_actor_id: p.initiatorId, p_reason: p.reason || '感觉有点脏了，发起大家投票' });

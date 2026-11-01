@@ -223,21 +223,33 @@ test('failed persistence rolls back all business changes and later operations st
   assert.equal(notified, 1);
 });
 
-test('roster reorder preserves responsibility and is blocked during voting and pending cleaning', async () => {
+test('leader subsets immediately reassign clean, voting and pending tasks without changing votes or old history', async () => {
   const { provider } = setup();
   await demo(provider);
   const order = ['m-4', 'm-3', 'm-2', 'm-1'];
   await provider.updateTaskRoster('task-toilet', order, 'm-1');
   const task = (await details(provider)).tasks[0];
-  assert.equal(task.currentRosterIndex, 2);
-  assert.equal(task.rosters[task.currentRosterIndex].memberId, 'm-2');
-  await assert.rejects(provider.updateTaskRoster('task-toilet', ['m-1'], 'm-1'), /保留原队列/);
+  assert.equal(task.currentRosterIndex, 0);
+  assert.equal(task.rosters[task.currentRosterIndex].memberId, 'm-4');
   await demo(provider, 'm-2');
   const poll = await dirty(provider);
   await demo(provider);
-  await assert.rejects(provider.updateTaskRoster('task-toilet', order, 'm-1'), /期间不能修改/);
+  await provider.updateTaskRoster('task-toilet', ['m-3'], 'm-1');
+  const changed = (await details(provider)).tasks[0].activePoll;
+  assert.equal(changed.targetMemberId, 'm-3');
+  assert.equal(changed.threshold, poll.threshold);
+  assert.deepEqual(changed.eligibleMemberIds, poll.eligibleMemberIds);
+  assert.equal(changed.agreeCount, 1);
   await provider.leaderForceResolvePoll({ pollId: poll.id, leaderId: 'm-1', approve: true });
-  await assert.rejects(provider.updateTaskRoster('task-toilet', order, 'm-1'), /期间不能修改/);
+  await provider.updateTaskRoster('task-toilet', ['m-2', 'm-1'], 'm-1');
+  await demo(provider, 'm-3');
+  await assert.rejects(provider.completeCleaning({ taskId: 'task-toilet', memberId: 'm-3' }), /只有当前/);
+  await demo(provider);
+  await provider.completeCleaning({ taskId: 'task-toilet', memberId: 'm-1' });
+  await provider.updateTaskRoster('task-toilet', ['m-4'], 'm-1');
+  const done = await details(provider);
+  assert.equal(done.logs.length, 1);assert.equal(done.logs[0].memberId, 'm-2');
+  await assert.rejects(provider.updateTaskRoster('task-toilet', [], 'm-1'), /至少/);
 });
 
 test('a vote expires at 24 hours, persists that result and cannot be reopened by a late vote', async () => {
@@ -257,7 +269,7 @@ test('a vote expires at 24 hours, persists that result and cannot be reopened by
   assert.notEqual((await dirty(recovered)).id, poll.id);
 });
 
-test('new members cannot change an existing vote and enter its roster after cleaning', async () => {
+test('new members cannot change an existing vote or automatically join its task roster', async () => {
   const { provider, restart } = setup();
   await demo(provider, 'm-2');
   const poll = await dirty(provider);
@@ -273,15 +285,15 @@ test('new members cannot change an existing vote and enter its roster after clea
   await demo(provider, 'm-2');
   await provider.completeCleaning({ taskId: 'task-toilet', memberId: 'm-2' });
   const task = (await details(provider)).tasks[0];
-  assert.equal(task.rosters.length, 5);
-  assert.equal(task.rosters[4].memberId, newcomer.member.id);
+  assert.equal(task.rosters.length, 4);
+  assert.ok(!task.rosters.some(r => r.memberId === newcomer.member.id));
   assert.equal(task.rosters[task.currentRosterIndex].memberId, 'm-3');
   const recovered = restart();
   await demo(recovered);
-  assert.equal((await details(recovered)).tasks[0].rosters.length, 5);
+  assert.equal((await details(recovered)).tasks[0].rosters.length, 4);
 });
 
-test('leader rejection and timeout both release the task and admit waiting members', async () => {
+test('leader rejection and timeout keep the manually selected participants', async () => {
   for (const expire of [false, true]) {
     const { provider, advance } = setup();
     await demo(provider, 'm-2');
@@ -292,12 +304,13 @@ test('leader rejection and timeout both release the task and admit waiting membe
     else await provider.leaderForceResolvePoll({ pollId: poll.id, leaderId: 'm-1', approve: false });
     const task = (await details(provider)).tasks[0];
     assert.equal(task.status, 'CLEAN');
-    assert.equal(task.rosters[4].memberId, newcomer.member.id);
+    assert.equal(task.rosters.length, 4);
+    assert.ok(!task.rosters.some(r => r.memberId === newcomer.member.id));
     assert.equal(task.rosters[task.currentRosterIndex].memberId, 'm-2');
   }
 });
 
-test('a single-member dorm auto-approves and a waiting newcomer gets the next turn', async () => {
+test('single-participant tasks keep that participant after another roommate joins', async () => {
   const { provider } = setup();
   const leader = await create(provider, 'ROOM01');
   const task = await provider.createTask({ dormId: leader.dorm.id, title: '自己添加的任务', description: '', rosterMemberIds: [leader.member.id], actorId: leader.member.id });
@@ -306,7 +319,8 @@ test('a single-member dorm auto-approves and a waiting newcomer gets the next tu
   const newcomer = await join(provider, 'ROOM01', '新室友');
   await join(provider, 'ROOM01', '舍长', '5678');
   const finished = await provider.completeCleaning({ taskId: task.id, memberId: leader.member.id });
-  assert.equal(finished.rosters[finished.currentRosterIndex].memberId, newcomer.member.id);
+  assert.equal(finished.rosters.length, 1);
+  assert.equal(finished.rosters[finished.currentRosterIndex].memberId, leader.member.id);
 });
 
 test('corrupt or unsupported saved data is reported without overwriting it', async () => {
