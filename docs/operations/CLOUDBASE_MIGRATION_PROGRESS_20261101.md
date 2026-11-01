@@ -15,7 +15,8 @@
 - [x] 终端真实匿名登录成功；实际 JWT role 为 `anon`，有 refresh_token。
 - [x] 版本化安装合成验证结构；真实用户校验、私有 bcrypt PIN、跨身份拒绝。
 - [x] HTTP 会话、单并发续期、重启恢复、损坏存储保留、错误脱敏回归。
-- [ ] 手机验证入口、Web 操作验收、Android 导出和可安装验证包。
+- [x] 手机验证入口、Web 失败提示/报告复制操作、Android 导出、独立 APK 构建及本机产物校验。
+- [ ] 浏览器成功登录与完整链路验收。
 - [ ] 原故障手机与用户手机：关闭 VPN，移动流量和校园 Wi-Fi 验收。
 - [ ] 通过手机关卡后迁移业务 schema / 身份映射、统一同步、消息、诊断和设备登记。
 - [ ] 可靠按需调度、日清理与恢复演练，观察至少一周及延迟用量。
@@ -54,3 +55,16 @@ node scripts/cloudbase-verify-env.cjs export --platform android --output-dir dis
 切换普通构建与验证构建时须清 Metro 缓存；已实测不清缓存会复用先前内联的 EXPO_PUBLIC 值。专用脚本对 start/export 自动传 `--clear`；Android CI 为全新 checkout，验证包构建不复用普通包缓存。
 
 本轮按 CloudBase code-review 完成人工语义检查：仅用官方 HTTP 契约；无管理 key、整包 headers/env/JWT 回显；私有表故意采用无客户端 GRANT、无直接访问策略的封闭模式，全部访问由校验真实身份的 SECURITY DEFINER RPC 完成；没有用客户端角色判断替代数据库授权。Auth 表缺失记录的实测修正保留为后续迁移的明确约束。
+
+## 验证 APK 交付记录
+
+- [原生构建](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41283457065)：成功，2026-11-01；来源提交 `5569aa465297905d74dd56ed7bd4e06bdbb41f03`，已推送标签 `v0.3.6-cloudbase-check.1`。
+- [完整检查](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41283456944)：成功，含 120 项客户端回归、原业务 SQL 回归、CloudBase 合成 SQL 回归及 Web/Android export。
+- 安装包：`dist/cloudbase-apk/build-5569aa4/susu-cloudbase-connection-check.apk`，64,238,972 字节，SHA-256 `3a0e0a2464606f2f53ca7cafba6ea5289937cebce0e7aa8848b49ca84df9ff5d`。
+- APK 实际包名 `com.dorm.cleaner.cloudbaseverify`，名称“苏宿连接验证”，版本 0.3.6 / versionCode 1；release 构建，不可调试。独立包名的版本号不与原业务 App 比较。
+- 本机核对产物 BUILD 来源、SHA256SUMS、ZIP 完整性、Android v2 签名、可启动 Activity、应用名与包名。测试证书 SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`，与原业务签名分离。
+- 已核对 APK 内 JS bundle 含正确 CloudBase 环境和公开 key，且不含本机原 Supabase URL，避免交付错误后端配置的包。
+- 当前无连接的 Android 测试设备；**未在真机安装/启动，未验收室友网络、后台恢复或真实到期续期**。主动续期的真实终端验证不替代两小时到期后的真机恢复。
+- 该 APK 只交付合成迁移验证，不是新业务版本。未更新旧下载站、未发布正式 Release、未迁移真实业务记录或厂商密钥。
+
+后续接收两部手机的脱敏报告后再进入业务表与身份绑定迁移。当前旧 App 可继续使用；本轮没有改变它的数据源。
