@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        integration: [cloud.integration.sql, cloudbase.integration.sql, cloudbase.business.integration.sql, cloudbase.roster.integration.sql]
+        integration: [cloud.integration.sql, cloudbase.integration.sql, cloudbase.business.integration.sql, cloudbase.roster.integration.sql, cloudbase.notifications.integration.sql]
     services:
       postgres:
         image: postgres:17
@@ -53,6 +53,7 @@ jobs:
           run_install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: node scripts/build-notification-worker.cjs
       - run: pnpm test
       - run: pnpm export:web
       - run: pnpm export:android
