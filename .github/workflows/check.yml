@@ -12,6 +12,9 @@ jobs:
   cloud-database:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        integration: [cloud.integration.sql, cloudbase.integration.sql]
     services:
       postgres:
         image: postgres:17
@@ -31,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify schema, tenant permissions and transaction rules in a disposable database
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/cloud.integration.sql
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/${{ matrix.integration }}
 
   check:
     runs-on: ubuntu-latest

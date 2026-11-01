@@ -12,6 +12,8 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { ManageScreen } from './src/screens/ManageScreen';
 import { LogsScreen } from './src/screens/LogsScreen';
 import { JoinDormScreen } from './src/screens/JoinDormScreen';
+import { CloudBaseVerificationScreen } from './src/screens/CloudBaseVerificationScreen';
+import { APP_CONFIG } from './src/config';
 import { installGlobalDiagnosticCapture, recordDiagnostic } from './src/utils/diagnostics';
 import { Text } from './src/ui';
 import { colors as c } from './src/ui/theme';
@@ -56,6 +58,7 @@ const FontGate: React.FC<{ retry: () => void }> = ({ retry }) => {
   });
   useEffect(() => { if (error) void recordDiagnostic('startup', error); }, [error]);
   if (!ready) return <View style={s.loading}><ActivityIndicator color={c.accent} /><NativeText style={s.loadingText}>{error ? '字体未能加载，寝室数据仍保留。' : '正在准备苏宿…'}</NativeText>{Boolean(error) && <Pressable accessibilityRole="button" onPress={retry} style={s.retry}><NativeText>重新加载</NativeText></Pressable>}</View>;
+  if (APP_CONFIG.CLOUDBASE_VERIFY) return <CloudBaseVerificationScreen />;
   return <DormProvider><NotificationProvider><AppContent /></NotificationProvider></DormProvider>;
 };
 class AppErrorBoundary extends React.Component<{ children: React.ReactNode; retry: () => void }, { failed: boolean }> {

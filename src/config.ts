@@ -3,6 +3,10 @@
 // ==============================================================================
 
 export const APP_CONFIG = {
+  // Isolated migration acceptance build; never selects a business data provider.
+  CLOUDBASE_VERIFY: process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY === '1',
+  CLOUDBASE_ENV_ID: process.env.EXPO_PUBLIC_CLOUDBASE_ENV_ID || '',
+  CLOUDBASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY || '',
   // Expo 会把 EXPO_PUBLIC_ 变量打包到客户端；这里只能使用公开的 publishable key。
   // 在 .env.local 配置，并先按 docs/DATABASE.md 初始化云端数据库与匿名登录。
   // 未配置时继续使用本机数据，不访问云端。
