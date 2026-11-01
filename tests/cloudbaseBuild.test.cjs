@@ -8,6 +8,7 @@ test('CloudBase verification installs separately while the normal preview packag
   try {
     process.env.DORM_ANDROID_PREVIEW = '1';
     delete process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY;
+    delete process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS;
     assert.equal(configure({ config: base }).android.package, 'com.dorm.cleaner.preview');
     assert.equal(configure({ config: base }).android.versionCode, 9);
     process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY = '1';

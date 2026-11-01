@@ -47,6 +47,8 @@ async function withRuntime(run) {
         getPermissionsAsync: () => controls.getPermission(), requestPermissionsAsync: () => controls.requestPermission(),
       };
       if (name === '../api/supabaseClient') return { getSupabaseClient: () => ({ rpc: () => ({ abortSignal: async () => ({ data: null, error: null }) }) }) };
+      // These vendor lifecycle tests run independently of the selected APK backend.
+      if (name === '../config') return { APP_CONFIG: { CLOUDBASE_BUSINESS: false } };
       if (name === 'jpush-react-native') return push;
       if (name === 'jcore-react-native') return core;
     }
