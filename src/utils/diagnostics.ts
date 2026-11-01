@@ -8,7 +8,7 @@ import { DiagnosticCategory, DiagnosticErrorEvents, DiagnosticErrorUtils, Diagno
 const journal = new DiagnosticJournal(AsyncStorage, appRuntime);
 
 export function setDiagnosticIdentity(identity: { mode: 'mock' | 'cloud'; dormId: string; memberId: string } | null): void {
-  journal.setScope(identity ? `${identity.mode}:${identity.dormId}:${identity.memberId}` : 'device');
+  journal.setScope(identity ? `${identity.mode}:${APP_CONFIG.CLOUDBASE_BUSINESS ? `cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}:` : ''}${identity.dormId}:${identity.memberId}` : 'device');
 }
 export function recordDiagnostic(category: DiagnosticCategory, error?: unknown, options?: { code?: string; fatal?: boolean; level?: 'error' | 'warn' }): Promise<boolean> {
   return journal.record(category, error, options);
@@ -27,6 +27,17 @@ class DiagnosticUploadError extends Error {
 
 export async function uploadDiagnosticSnapshot(snapshot: DiagnosticSnapshot): Promise<string> {
   if (!journal.isCurrent(snapshot) || !snapshot.scope.startsWith('cloud:')) throw new DiagnosticUploadError('AUTH_REQUIRED');
+  if (APP_CONFIG.CLOUDBASE_BUSINESS) {
+    const { getCloudBaseProvider } = await import('../api/cloudbaseClient');
+    if (!journal.isCurrent(snapshot)) throw new DiagnosticUploadError('AUTH_REQUIRED');
+    const memberId = snapshot.scope.split(':').at(-1);
+    const result = await getCloudBaseProvider().callAuxiliary('submit_diagnostic_report', {
+      p_report: JSON.parse(diagnosticReportText(snapshot.report)), p_member_id: memberId,
+    });
+    const id = result && typeof result === 'object' ? (result as { reportId?: unknown }).reportId : null;
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) throw new DiagnosticUploadError('INVALID_RESPONSE');
+    return id;
+  }
   const client = getSupabaseClient();
   if (!client) throw new DiagnosticUploadError('AUTH_REQUIRED');
   const { data, error } = await client.auth.getSession();

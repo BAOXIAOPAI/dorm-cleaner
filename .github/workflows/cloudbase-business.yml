@@ -1,0 +1,81 @@
+name: Build CloudBase business preview APK
+
+on:
+  push:
+    branches: [codex/cloudbase-migration-phase-b]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CI: '1'
+      EXPO_OFFLINE: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_CLOUDBASE_VERIFY: '0'
+      EXPO_PUBLIC_CLOUDBASE_BUSINESS: '1'
+      EXPO_PUBLIC_CLOUDBASE_ENV_ID: susu-example-project
+      EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY }}
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.1
+          run_install: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Require the exact test environment and public key without printing it
+        run: node -e "require('./scripts/cloudbase-verify-env.cjs').verificationEnv()"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: node scripts/fetch-android-template.cjs
+      - run: pnpm exec expo prebuild --platform android --no-install --template ./dist/build-cache/expo-template-52.0.79.tgz
+      - name: Verify the isolated application ID before native build
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
+          if (!/applicationId\s+['"]com\.dorm\.cleaner\.cloudbaseverify['"]/.test(gradle)) throw new Error('Refuse non-verification package');
+          NODE
+      - name: Install the SDK 52 native toolchain
+        run: |
+          SDK_MANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;26.1.10909125' 'cmake;3.22.1'
+      - name: Build standalone verification APK with the template test certificate
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Verify installable APK and record provenance
+        run: |
+          mkdir -p dist/cloudbase-apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/cloudbase-apk/susu-cloudbase-business-preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/cloudbase-apk/susu-cloudbase-business-preview.apk > dist/cloudbase-apk/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/cloudbase-apk/susu-cloudbase-business-preview.apk > dist/cloudbase-apk/PACKAGE.txt
+          node <<'NODE'
+          const fs=require('node:fs');
+          const crypto=require('node:crypto');
+          const root='dist/cloudbase-apk';
+          const apk='susu-cloudbase-business-preview.apk';
+          const meta=fs.readFileSync(`${root}/PACKAGE.txt`,'utf8');
+          if(!meta.includes("name='com.dorm.cleaner.cloudbaseverify'")) throw new Error('Unexpected APK package');
+          if(!meta.includes("launchable-activity:")) throw new Error('No launchable activity');
+          const sha=crypto.createHash('sha256').update(fs.readFileSync(`${root}/${apk}`)).digest('hex');
+          fs.writeFileSync(`${root}/SHA256SUMS`,`${sha}  ${apk}\n`);
+          fs.writeFileSync(`${root}/BUILD.json`,JSON.stringify({commit:process.env.GITHUB_SHA,package:'com.dorm.cleaner.cloudbaseverify',mode:'business-preview',sha256:sha,at:new Date().toISOString()},null,2));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: susu-cloudbase-business-preview
+          path: dist/cloudbase-apk/
+          if-no-files-found: error
+          retention-days: 14

@@ -118,6 +118,7 @@ export class CloudBaseHttpClient {
             : status === 401 ? 'HTTP401' : status === 403 ? 'HTTP403'
             : status === 429 ? 'HTTP429' : 'HTTP_ERROR', phase, status, retryAfterMs);
         }
+        if (response.status === 204) return null;
         try { return await response.json(); }
         catch { throw new CloudBaseHttpError('INVALID_RESPONSE', phase); }
       };
@@ -183,6 +184,23 @@ export class CloudBaseHttpClient {
     if (failure !== undefined) throw new CloudBaseHttpError(failure === 'PIN_INVALID' ? 'PIN_INVALID'
       : failure === 'PIN_LOCKED' ? 'PIN_LOCKED' : 'INVALID_RESPONSE', 'rpc');
     return raw;
+  }
+  // Explicit login/logout recovery only. Reuse the persisted random installation
+  // ID and require the same subject; never silently replace an identity on a read.
+  async recoverSession(): Promise<Session> {
+    const generation = this.generation;
+    if (this.authFlight?.generation === generation) return this.authFlight.promise;
+    const pending = (async () => {
+      const state = await this.load(); this.current(generation);
+      if (!state.session) throw new CloudBaseHttpError('AUTH_REQUIRED', 'auth');
+      const raw = await this.request('/auth/v1/signin/anonymously', {}, 'auth');
+      this.current(generation);
+      const session = this.parseToken(raw, state.session);
+      await this.save({ ...state, session }, generation); return session;
+    })();
+    this.authFlight = { generation, promise: pending };
+    try { return await pending; }
+    finally { if (this.authFlight?.promise === pending) this.authFlight = undefined; }
   }
   async logout(): Promise<void> {
     const generation = ++this.generation;

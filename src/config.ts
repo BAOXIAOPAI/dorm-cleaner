@@ -5,6 +5,7 @@
 export const APP_CONFIG = {
   // Isolated migration acceptance build; never selects a business data provider.
   CLOUDBASE_VERIFY: process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY === '1',
+  CLOUDBASE_BUSINESS: process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS === '1',
   CLOUDBASE_ENV_ID: process.env.EXPO_PUBLIC_CLOUDBASE_ENV_ID || '',
   CLOUDBASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY || '',
   // Expo 会把 EXPO_PUBLIC_ 变量打包到客户端；这里只能使用公开的 publishable key。

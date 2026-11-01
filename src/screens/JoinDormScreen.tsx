@@ -16,6 +16,7 @@ import { useFeedback } from '../components/FeedbackProvider';
 import { DiagnosticsControl } from '../components/DiagnosticsControl';
 import { Brand, Button, Text } from '../ui';
 import { colors, fonts, serif } from '../ui/theme';
+import { APP_CONFIG } from '../config';
 
 type Mode = 'JOIN' | 'CREATE';
 type FieldErrors = { room?: string; name?: string; pin?: string };
@@ -126,6 +127,7 @@ export const JoinDormScreen: React.FC = () => {
             <Text style={styles.subtitle}>
               {creating ? '建立清洁轮值，让室友一起分担。' : '输入邀请码和昵称，新室友加入，老室友登录。'}
             </Text>
+            {APP_CONFIG.CLOUDBASE_BUSINESS && <Text style={styles.hint}>云端业务内测 · 请创建测试寝室。旧 App 的寝室和打扫记录尚未导入。</Text>}
 
             {Boolean(error) && <View style={styles.startupError}>
               <Text style={styles.startupErrorText} accessibilityLiveRegion="polite">{error}</Text>

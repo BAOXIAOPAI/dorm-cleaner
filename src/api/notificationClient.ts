@@ -1,8 +1,11 @@
 import { getSupabaseClient } from './supabaseClient';
 import { isMessageId, parseMessage } from '../utils/messageCore';
+import { APP_CONFIG } from '../config';
+import { getCloudBaseProvider } from './cloudbaseClient';
 const columns = 'id,dorm_id,member_id,kind,task_id,poll_id,title,body,created_at,read_at,alert';
 const client = () => { const c = getSupabaseClient(); if (!c) throw new Error('Cloud notifications unavailable'); return c; };
-export async function readMessages(dormId: string, memberId: string) {
+export async function readMessages(dormId: string, memberId: string, options?: { snapshotOnly?: boolean; force?: boolean }) {
+  if (APP_CONFIG.CLOUDBASE_BUSINESS) return getCloudBaseProvider().readMessages(dormId, memberId, options);
   const c = client();
   const [list, unread] = await Promise.all([
     c.from('member_notifications').select(columns).eq('dorm_id', dormId).eq('member_id', memberId).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50),
@@ -12,12 +15,14 @@ export async function readMessages(dormId: string, memberId: string) {
   return { items: (list.data || []).map(parseMessage), unread: unread.count || 0 };
 }
 export async function readMessage(id: string, dormId: string, memberId: string) {
+  if (APP_CONFIG.CLOUDBASE_BUSINESS) return getCloudBaseProvider().readMessage(id, dormId, memberId);
   if (!isMessageId(id)) return null;
   const r = await client().from('member_notifications').select(columns).eq('id', id).eq('dorm_id', dormId).eq('member_id', memberId).maybeSingle();
   if (r.error) throw r.error;
   return r.data ? parseMessage(r.data) : null;
 }
 export async function markMessageRead(id: string) {
+  if (APP_CONFIG.CLOUDBASE_BUSINESS) return getCloudBaseProvider().markMessageRead(id);
   const r = await client().rpc('mark_notification_read', { p_notification_id: id });
   if (r.error) throw r.error;
 }

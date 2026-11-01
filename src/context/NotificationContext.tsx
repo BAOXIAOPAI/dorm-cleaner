@@ -6,6 +6,8 @@ import { getSupabaseClient } from '../api/supabaseClient';
 import { markMessageRead, readMessage, readMessages } from '../api/notificationClient';
 import { isMessageId, MemberMessage, messageArrival } from '../utils/messageCore';
 import { bindDiagnosticRecorder } from '../utils/diagnostics';
+import { APP_CONFIG } from '../config';
+import { getCloudBaseProvider } from '../api/cloudbaseClient';
 interface NotificationState {
   items: MemberMessage[]; unread: number; loading: boolean; error: boolean; banner: MemberMessage | null;
   refresh: () => Promise<void>; markRead: (message: MemberMessage) => Promise<void>;
@@ -26,11 +28,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     if (!dormId || !memberId || isMockMode) { requestRef.current = async () => {}; return; }
     const record = bindDiagnosticRecorder();
     let active = true, initial = true, seen: string[] = [], storageReady = false, storageWritable = true, running = false, queued = false;
-    const key = `@susu_message_seen_v1:${dormId}:${memberId}`;
+    const key = `@susu_message_seen_v1:${APP_CONFIG.CLOUDBASE_BUSINESS ? `cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}:` : ''}${dormId}:${memberId}`;
     const valid = () => active && identity.current.generation === generation;
-    const refresh = async () => {
+    const refresh = async (snapshotOnly = false, force = false) => {
       if (!valid()) return;
-      if (running) { queued = true; return; }
+      if (running) { if (!snapshotOnly) queued = true; return; }
       running = true; setLoading(true);
       try {
         if (!storageReady) {
@@ -40,7 +42,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           } catch (e) { storageWritable = false; void record('storage', e); }
           storageReady = true;
         }
-        const result = await readMessages(dormId, memberId);
+        const result = await readMessages(dormId, memberId, { snapshotOnly, force });
         if (!valid()) return;
         const arrival = messageArrival(result.items, seen, initial);
         seen = arrival.seen; initial = false;
@@ -48,17 +50,20 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         if (AppState.currentState === 'active' && arrival.alerts.length) setBanner(arrival.alerts[0]);
         if (storageWritable) { try { await AsyncStorage.setItem(key, JSON.stringify(seen)); } catch (e) { void record('storage', e); } }
       } catch (e) { void record('notification', e); if (valid()) setError(true); }
-      finally { running = false; if (valid()) { setLoading(false); if (queued) { queued = false; void refresh(); } } }
+      finally { running = false; if (valid()) { setLoading(false); if (queued) { queued = false; void refresh(false, true); } } }
     };
-    requestRef.current = refresh;
-    const c = getSupabaseClient();
+    requestRef.current = () => refresh(false, true);
+    const c = APP_CONFIG.CLOUDBASE_BUSINESS ? null : getSupabaseClient();
     const subscription = c?.channel(`messages-${memberId}-${generation}`).on('postgres_changes', {
       event: '*', schema: 'public', table: 'member_notifications', filter: `member_id=eq.${memberId}`,
     }, () => { void refresh(); }).subscribe(status => { if (status === 'SUBSCRIBED') void refresh(); });
-    const foreground = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 30000);
+    // CloudBase messages arrive in the dorm's single sync response. Its timer
+    // and foreground listener own the network request; do not create a second poller.
+    const merged = APP_CONFIG.CLOUDBASE_BUSINESS ? getCloudBaseProvider().subscribeToChanges(dormId, () => { void refresh(true); }) : undefined;
+    const foreground = APP_CONFIG.CLOUDBASE_BUSINESS ? undefined : AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    const timer = APP_CONFIG.CLOUDBASE_BUSINESS ? undefined : setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 30000);
     void refresh();
-    return () => { active = false; clearInterval(timer); foreground.remove(); if (subscription) void c?.removeChannel(subscription); };
+    return () => { active = false; if (timer) clearInterval(timer); foreground?.remove(); merged?.(); if (subscription) void c?.removeChannel(subscription); };
   }, [currentDorm?.id, currentMember?.id, isMockMode]);
   const refresh = useCallback(async () => { await requestRef.current(); }, []);
   const markRead = useCallback(async (message: MemberMessage) => {

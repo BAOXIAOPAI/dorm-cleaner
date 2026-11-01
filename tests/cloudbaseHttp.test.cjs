@@ -118,6 +118,12 @@ test('CloudBase timeout also covers a response body that never arrives', async (
   s.options.timeoutMs = 5;
   await assert.rejects(new CloudBaseHttpClient(s.options).ensureSession(), code('TIMEOUT'));
 });
+test('CloudBase void RPC 204 is successful without parsing a nonexistent JSON body', async () => {
+  const s = setup(async call => call.path.includes('/auth/') ? response(token()) : {
+    ok: true, status: 204, json: async () => { throw new Error('must not parse'); },
+  });
+  assert.equal(await s.client.rpc('logout_member_session', {}), null);
+});
 
 test('CloudBase keeps native XHR timeout classification and honors rate-limit waiting without server text', async () => {
   const timeout = setup(async () => { throw Object.assign(new Error('private native failure'), { stage: 'TIMEOUT' }); });
@@ -128,6 +134,15 @@ test('CloudBase keeps native XHR timeout classification and honors rate-limit wa
   const business = new CloudBaseHttpClient({ ...s.options, storageNamespace: 'cloudbase_business' });
   await Promise.all([business.ensureSession(), s.client.ensureSession()]);
   assert.notEqual(business.storageKey, s.client.storageKey); assert.equal(storage.size, 2);
+});
+test('expired refresh credentials recover only on explicit login with the same installation identity', async () => {
+  let n=0;
+  const s=setup(async call=>call.path.endsWith('/token')?response({},400):response(token(++n)));
+  await s.client.ensureSession();s.advance(7200000);
+  await assert.rejects(s.client.ensureSession(),code('HTTP400'));
+  const recovered=await s.client.recoverSession();assert.equal(recovered.subject,'real-anonymous-sub');
+  assert.equal(s.calls.filter(c=>c.path.includes('anonymously')).length,2);
+  assert.ok(s.calls.every(c=>c.init.headers['x-device-id']===deviceId));
 });
 
 test('verification reports contain only step data; repeat runs confirm probe continuity and stop in background', async () => {

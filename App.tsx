@@ -25,7 +25,7 @@ const destinations = [
   { id: 'LOGS' as Tab, label: '记录', Icon: History },
 ];
 const AppContent = () => {
-  const { currentDorm, currentMember, isBootstrapping, error, refreshData } = useDorm();
+  const { currentDorm, currentMember, isBootstrapping, lastSyncedAt, error, refreshData } = useDorm();
   const [tab, setTab] = useState<Tab>('HOME');
   const [manageCreate, setManageCreate] = useState(false);
   const [focus, setFocus] = useState<{ taskId: string; pollId: string; request: number } | null>(null);
@@ -39,6 +39,7 @@ const AppContent = () => {
   if (!currentDorm || !currentMember) return <SafeAreaView style={s.safe}><JoinDormScreen /></SafeAreaView>;
   return <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
     <HeaderBar onOpenTask={openTask} navigation={wide ? <View style={s.topNav}>{destinations.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => openTab(item.id)} style={[s.topTab, tab === item.id && s.topActive]}><Text style={{ color: tab === item.id ? c.ink : c.muted, fontSize: 14 }}>{item.label}</Text></Pressable>)}</View> : undefined} />
+    {APP_CONFIG.CLOUDBASE_BUSINESS && <View style={{ paddingHorizontal: 22, paddingVertical: 8, backgroundColor: c.tonal }}><Text style={{ fontSize: 12, lineHeight: 20, color: c.muted }}>云端内测 · {lastSyncedAt ? `上次同步 ${new Date(lastSyncedAt).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })}` : '正在同步'} · 前台约每分钟补拉，可下拉刷新。后台定时结算与推送尚未接通。</Text></View>}
     {Boolean(error) && <Pressable accessibilityRole="button" onPress={refreshData} style={s.error}><Text style={s.errorText}>{error} · 点击重试</Text></Pressable>}
     <View style={{ flex: 1, minHeight: 0 }}>
       {tab === 'HOME' && <HomeScreen focus={focus} onOpenManage={(create = false) => { setManageCreate(create); setTab('MANAGE'); }} />}
@@ -58,7 +59,7 @@ const FontGate: React.FC<{ retry: () => void }> = ({ retry }) => {
   });
   useEffect(() => { if (error) void recordDiagnostic('startup', error); }, [error]);
   if (!ready) return <View style={s.loading}><ActivityIndicator color={c.accent} /><NativeText style={s.loadingText}>{error ? '字体未能加载，寝室数据仍保留。' : '正在准备苏宿…'}</NativeText>{Boolean(error) && <Pressable accessibilityRole="button" onPress={retry} style={s.retry}><NativeText>重新加载</NativeText></Pressable>}</View>;
-  if (APP_CONFIG.CLOUDBASE_VERIFY) return <CloudBaseVerificationScreen />;
+  if (APP_CONFIG.CLOUDBASE_VERIFY && !APP_CONFIG.CLOUDBASE_BUSINESS) return <CloudBaseVerificationScreen />;
   return <DormProvider><NotificationProvider><AppContent /></NotificationProvider></DormProvider>;
 };
 class AppErrorBoundary extends React.Component<{ children: React.ReactNode; retry: () => void }, { failed: boolean }> {

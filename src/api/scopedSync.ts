@@ -23,6 +23,10 @@ export class ScopedSync<T> {
     this.listeners.add(callback); return () => { this.listeners.delete(callback); };
   }
   lastSyncedAt(): number | null { return this.cached?.at ?? null; }
+  peek(scope: string): T | null {
+    if (scope !== this.scope) throw new SyncScopeChangedError();
+    return this.cached?.value ?? null;
+  }
   async read(scope: string, force = false): Promise<T> {
     if (scope !== this.scope) throw new SyncScopeChangedError();
     if (this.pending) return this.pending;

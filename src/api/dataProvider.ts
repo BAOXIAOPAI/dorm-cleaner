@@ -20,7 +20,7 @@ export interface IDataProvider {
     isCreating: boolean;
   }): Promise<{ dorm: DormGroup; member: Member }>;
 
-  getDormDetails(dormId: string): Promise<{
+  getDormDetails(dormId: string, options?: { force?: boolean }): Promise<{
     dorm: DormGroup;
     members: Member[];
     tasks: Task[];

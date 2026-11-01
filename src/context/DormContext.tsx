@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AppState } from 'react-native';
 import { DormGroup, Member, Task, CleaningLog, VoteDecision, Poll } from '../types';
-import { getDataProvider, isSupabaseConfigured } from '../api';
+import { getDataProvider, isCloudConfigured } from '../api';
+import { APP_CONFIG } from '../config';
 import { StorageService } from '../utils/storage';
 import { sendLocalCleaningNotification } from '../utils/notification';
 import { bindDiagnosticRecorder, setDiagnosticIdentity } from '../utils/diagnostics';
@@ -20,6 +21,7 @@ interface DormContextType {
   logs: CleaningLog[];
   isLoading: boolean;
   isBootstrapping: boolean;
+  lastSyncedAt: number | null;
   error: string | null;
   isMockMode: boolean;
   activePolls: Poll[];
@@ -41,7 +43,7 @@ const messageOf = (err: unknown) => err instanceof Error ? err.message : '操作
 
 export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const provider = useMemo(() => getDataProvider(), []);
-  const isMockMode = !isSupabaseConfigured();
+  const isMockMode = !isCloudConfigured();
   const [currentDorm, setCurrentDorm] = useState<DormGroup | null>(null);
   const [currentMember, setCurrentMember] = useState<Member | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -49,6 +51,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [logs, setLogs] = useState<CleaningLog[]>([]);
   const [pendingRequests, setPendingRequests] = useState(0);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const identityRef = useRef<Identity | null>(null);
   const generation = useRef(0);
@@ -64,6 +67,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDiagnosticIdentity({ mode: isMockMode ? 'mock' : 'cloud', dormId: details.dorm.id, memberId: updatedMember.id });
     setCurrentDorm(details.dorm); setCurrentMember(updatedMember);
     setMembers(details.members); setTasks(details.tasks); setLogs(details.logs); setError(sessionWarning.current);
+    setLastSyncedAt(Date.now());
     const nextPending = new Set<string>();
     for (const task of details.tasks) {
       if (task.status !== 'PENDING_CLEAN') continue;
@@ -78,7 +82,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     pendingTasks.current = nextPending;
   }, [isMockMode]);
 
-  const refreshData = useCallback(async () => {
+  const synchronize = useCallback(async (force = false) => {
     if (identityTransition.current) return;
     const identity = identityRef.current;
     if (!identity) return;
@@ -87,18 +91,20 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const record = bindDiagnosticRecorder();
     setPendingRequests((count) => count + 1);
     try {
-      const details = await provider.getDormDetails(identity.dorm.id);
+      const details = await provider.getDormDetails(identity.dorm.id, { force });
       if (version === generation.current && request === refreshSequence.current) applyDetails(details, identity.member, true);
     } catch (err) {
       void record('sync', err);
       if (version === generation.current && request === refreshSequence.current) setError(messageOf(err));
     } finally { setPendingRequests((count) => count - 1); }
   }, [provider, applyDetails]);
+  const refreshData = useCallback(() => synchronize(true), [synchronize]);
 
   const clearIdentity = useCallback(() => {
     identityRef.current = null; pendingTasks.current.clear(); sessionWarning.current = null;
     setDiagnosticIdentity(null);
     setCurrentDorm(null); setCurrentMember(null); setMembers([]); setTasks([]); setLogs([]); setError(null);
+    setLastSyncedAt(null);
   }, []);
 
   const sessionLifecycle = useMemo<SessionLifecycle>(() => ({
@@ -166,11 +172,11 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const memberId = currentMember?.id;
   useEffect(() => {
     if (!dormId || !memberId) return;
-    const unsubscribe = provider.subscribeToChanges?.(dormId, () => { void refreshData(); });
-    const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') void refreshData(); });
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void refreshData(); }, 30000);
+    const unsubscribe = provider.subscribeToChanges?.(dormId, () => { void synchronize(); });
+    const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') void synchronize(); });
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void synchronize(); }, APP_CONFIG.CLOUDBASE_BUSINESS ? 60000 : 30000);
     return () => { unsubscribe?.(); foreground.remove(); clearInterval(timer); };
-  }, [provider, dormId, memberId, refreshData]);
+  }, [provider, dormId, memberId, synchronize]);
 
   const joinOrCreateDorm = async (params: JoinParams) => {
     beginIdentityTransition();
@@ -251,7 +257,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return <DormContext.Provider value={{
     currentDorm, currentMember, members, tasks, logs, isLoading: pendingRequests > 0,
-    isBootstrapping, error, isMockMode,
+    isBootstrapping, lastSyncedAt, error, isMockMode,
     activePolls: tasks.flatMap((task) => task.activePoll?.status === 'ACTIVE' ? [task.activePoll] : []),
     retryStartup, joinOrCreateDorm, switchDemoMember, logout, refreshData,
     startDirtyPoll, castVote, leaderResolvePoll, completeCleaning, createTask, updateRoster,

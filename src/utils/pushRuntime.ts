@@ -4,11 +4,12 @@ import * as Crypto from 'expo-crypto';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { getSupabaseClient } from '../api/supabaseClient';
+import { APP_CONFIG } from '../config';
 import { isPushUuid, parsePushEvent, PushBindingQueue, PushEvent, PushIdentity, validRegistrationId } from './pushCore';
 
 export const PUSH_ACTION_CHANNEL = 'susu_actions';
 export const PUSH_RESULT_CHANNEL = 'susu_results';
-const INSTALLATION_KEY = '@susu_push_installation_v1';
+const INSTALLATION_KEY = `@susu_push_installation_v1${APP_CONFIG.CLOUDBASE_BUSINESS ? `:cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}` : ''}`;
 const CONSENT_KEY = '@susu_push_consent_v1';
 export type PushStatus = 'unconfigured' | 'unsupported' | 'consent_required' | 'permission_denied' | 'registering' | 'ready' | 'error' | 'stopped';
 type NativePush = {
@@ -76,6 +77,11 @@ function onNotification(value: unknown) {
   for (const callback of eventListeners) callback(parsed);
 }
 async function rpc(name: string, args: Record<string, unknown>) {
+  if (APP_CONFIG.CLOUDBASE_BUSINESS) {
+    const { getCloudBaseProvider } = await import('../api/cloudbaseClient');
+    if (name !== 'register_push_installation' && name !== 'unregister_push_installation') throw new Error('PUSH_CLOUD_UNAVAILABLE');
+    return getCloudBaseProvider().callAuxiliary(name, args);
+  }
   const client = getSupabaseClient();
   if (!client) throw new Error('PUSH_CLOUD_UNAVAILABLE');
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10000);

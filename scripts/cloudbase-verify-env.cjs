@@ -10,7 +10,8 @@ function verificationEnv() {
       return [line.slice(0, index), line.slice(index + 1)];
     })) : {};
   const env = { ...process.env, ...values };
-  if (env.EXPO_PUBLIC_CLOUDBASE_VERIFY !== '1'
+  const business = env.EXPO_PUBLIC_CLOUDBASE_BUSINESS === '1';
+  if ((!business && env.EXPO_PUBLIC_CLOUDBASE_VERIFY !== '1')
     || env.EXPO_PUBLIC_CLOUDBASE_ENV_ID !== 'susu-example-project'
     || !env.EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY) throw new Error('Independent CloudBase verification configuration required');
   const claims = JSON.parse(Buffer.from(env.EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY.split('.')[1], 'base64url').toString());
@@ -18,7 +19,7 @@ function verificationEnv() {
     throw new Error('Only the target environment Publishable Key may enter a verification build');
   }
   // Disable dotenv so an existing Supabase .env.local cannot bleed into the verification build.
-  return { ...env, EXPO_NO_DOTENV: '1', EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '' };
+  return { ...env, EXPO_PUBLIC_CLOUDBASE_VERIFY: business ? '0' : '1', EXPO_NO_DOTENV: '1', EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '' };
 }
 module.exports = { verificationEnv };
 

@@ -15,6 +15,11 @@ test('CloudBase verification installs separately while the normal preview packag
     assert.equal(verification.android.package, 'com.dorm.cleaner.cloudbaseverify');
     assert.equal(verification.android.versionCode, 1);
     assert.equal(verification.name, '苏宿连接验证');
+    process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS = '1';
+    const business = configure({ config: base });
+    assert.equal(business.android.package, verification.android.package);
+    assert.equal(business.android.versionCode, 2);
+    assert.equal(business.name, '苏宿云端体验');
     assert.equal(base.android.package, 'com.dorm.cleaner');
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];

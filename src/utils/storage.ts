@@ -6,13 +6,15 @@ export interface SavedSession {
   memberId: string;
   mode: 'mock' | 'cloud';
 }
+const sessionKey = () => APP_CONFIG.CLOUDBASE_BUSINESS
+  ? `@susu_cloudbase_business:v1:${APP_CONFIG.CLOUDBASE_ENV_ID}:member` : APP_CONFIG.STORAGE_KEYS.AUTH_SESSION;
 
 export const StorageService = {
   async saveSession(session: SavedSession): Promise<void> {
-    await AsyncStorage.setItem(APP_CONFIG.STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
+    await AsyncStorage.setItem(sessionKey(), JSON.stringify(session));
   },
   async getSession(): Promise<SavedSession | null> {
-    const data = await AsyncStorage.getItem(APP_CONFIG.STORAGE_KEYS.AUTH_SESSION);
+    const data = await AsyncStorage.getItem(sessionKey());
     if (!data) return null;
     try {
       const session = JSON.parse(data);
@@ -22,6 +24,6 @@ export const StorageService = {
     } catch { return null; }
   },
   async clearSession(): Promise<void> {
-    await AsyncStorage.removeItem(APP_CONFIG.STORAGE_KEYS.AUTH_SESSION);
+    await AsyncStorage.removeItem(sessionKey());
   },
 };

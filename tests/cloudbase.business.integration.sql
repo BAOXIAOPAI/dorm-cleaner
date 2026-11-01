@@ -14,6 +14,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated;
 \ir ../cloudbase/migrations/20261101075200_business_core.sql
 \ir ../cloudbase/migrations/20261101075201_business_notifications.sql
 \ir ../cloudbase/migrations/20261101075202_business_observability.sql
+\ir ../cloudbase/migrations/20261101082500_diagnostic_member_attribution.sql
 CREATE FUNCTION pg_temp.assert_true(p_condition boolean, p_message text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -220,6 +221,7 @@ BEGIN
  PERFORM pg_temp.expect_error(format('select public.sync_dorm(%L,%L)',leader#>>'{dorm,id}',leader#>>'{member,id}'),'权限');
  PERFORM pg_temp.expect_error(format('select public.submit_diagnostic_report(%L::jsonb,NULL)',report),'Stale member');
  RESET ROLE;
+ PERFORM pg_temp.assert_true((SELECT member_id=(leader#>>'{member,id}')::uuid FROM dorm_private.diagnostic_reports WHERE id=(receipt->>'reportId')::uuid),'diagnostic member attribution survives logout');
  PERFORM pg_temp.assert_true((SELECT NOT active FROM dorm_private.push_installations WHERE id=install),'logout revokes device in same transaction');
  PERFORM pg_temp.assert_true((SELECT NOT enabled FROM dorm_private.push_delivery_config WHERE singleton),'production dispatch remains disabled');
 END $$;
