@@ -29,7 +29,7 @@
 - 发送函数独立严格类型检查、打包及真实运行时入口检查通过。
 - `pnpm export:web`、`pnpm export:android` 通过；这两项不是 APK 打包或真机验收。
 - `tests/cloudbase.notifications.integration.sql` 在全新可丢弃 PGlite/pgcrypto 上通过，覆盖旧业务基线、真实角色权限、历史消息、测试名单、领取/重试/CID、防重复确认、PIN 换绑、已投票抑制、定时到期和每日清理。
-- GitHub CI 增加独立 PostgreSQL 17 回归任务；首轮提交 `3b55ce1` 的[完整检查](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41301541844)已通过，包括全部 5 组数据库回归。后续凭证预检与健康检查的源码提交为 `8b04085`，[最终检查](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41302996807)在交付前核对结果。
+- GitHub CI 增加独立 PostgreSQL 17 回归任务；首轮提交 `3b55ce1` 的[完整检查](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41301541844)已通过，包括全部 5 组数据库回归。后续凭证预检与健康检查的源码提交为 `8b04085`，[最终检查](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41302996807)亦全部通过：144 项业务回归、独立函数类型检查、5 组 PostgreSQL 17 回归和 Web/Android 资源导出。
 - 按 CloudBase code-review 做语义检查：私有表没有客户端授权；所有派发接口仅服务端角色可用；不回显环境变量、请求头、设备标识或用户正文。
 - 公开 key 和真实匿名登录用户调用函数均返回 HTTP 403 / `EXCEED_AUTHORITY`；CloudBase 服务端凭证已真实贯通 RPC，原有极光密钥已通过真实预检。没有真实手机推送、锁屏/杀进程送达或新 APK 验收。
 
