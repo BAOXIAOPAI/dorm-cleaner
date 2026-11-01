@@ -38,6 +38,18 @@ test('disabled delivery still maintains notifications; no provider call or claim
   assert.deepEqual(f.calls.map(c=>c.name),['maintain_notifications','get_notification_delivery_state']);
   assert.equal(f.requests.length,0);
 });
+test('provider preflight validates credentials without touching messages or sending a push', async () => {
+  const f = fixture(); const result = await f.run('validate-provider');
+  assert.deepEqual(result,{ code:'PROVIDER_CREDENTIALS_VALID',valid:true,providerStatus:200 });
+  assert.equal(f.calls.length,0); assert.equal(f.requests.length,1);
+  assert.ok(f.requests[0].url.includes('/cid?'));
+  assert.ok(!JSON.stringify(result).includes(cid));
+});
+test('provider preflight reports invalid credentials without leaking the provider response', async () => {
+  const f = fixture({ fetcher:async()=>new Response(JSON.stringify({error:{message:'private provider response'}}),{status:401}) });
+  assert.deepEqual(await f.run('validate-provider'),{ code:'PROVIDER_CONFIGURATION',valid:false,providerStatus:401 });
+  assert.equal(f.calls.length,0);
+});
 test('credential preflight and invalid test state never claim jobs', async () => {
   for (const options of [{ env:{ ...env, JPUSH_MASTER_SECRET:'' } }, { state:{ enabled:true,mode:'test',testRegistrationIds:[] } }]) {
     const f = fixture(options); assert.equal((await f.run()).code,'PROVIDER_NOT_CONFIGURED');

@@ -12,12 +12,25 @@ function deliveryState(value: unknown): State {
 }
 
 // Only the platform invokes this entry point. No public route, caller-supplied
-// credentials, SQL, device IDs or event parameters are accepted.
+// credentials, SQL or device IDs are accepted. The only optional action is a
+// credential preflight that allocates a CID without claiming or sending jobs.
 export function createNotificationWorker(env: (key: string) => string | undefined, fetcher: typeof fetch = fetch, suppliedRpc?: Rpc) {
-  return async () => {
+  return async (action: 'dispatch' | 'validate-provider' = 'dispatch') => {
     const envId = env('CLOUDBASE_ENV_ID') || '';
     const apiKey = env('CLOUDBASE_APIKEY') || '';
     if (envId !== 'susu-example-project' || !apiKey) return { code: 'SERVER_NOT_CONFIGURED' };
+    const appKey = env('JPUSH_APP_KEY') || '', masterSecret = env('JPUSH_MASTER_SECRET') || '';
+    const providerConfigured = /^[a-f0-9]{24}$/i.test(appKey) && /^[a-f0-9]{24,64}$/i.test(masterSecret);
+    if (action === 'validate-provider') {
+      if (!providerConfigured) return { code: 'PROVIDER_NOT_CONFIGURED', valid: false };
+      try {
+        const response = await fetcher('https://api.jpush.cn/v3/push/cid?count=1', {
+          headers: { Authorization: `Basic ${btoa(`${appKey}:${masterSecret}`)}` }, signal: AbortSignal.timeout(8000),
+        });
+        const result = classifyJPushCidResponse(response.status, await response.text(), appKey);
+        return { code: result.result === 'allocated' ? 'PROVIDER_CREDENTIALS_VALID' : result.code, valid: result.result === 'allocated', providerStatus: response.status };
+      } catch { return { code: 'PROVIDER_NETWORK', valid: false }; }
+    }
     const rpc: Rpc = suppliedRpc || (async (name, args) => {
       const response = await fetcher(`https://${envId}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/${name}`, {
         method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -31,9 +44,7 @@ export function createNotificationWorker(env: (key: string) => string | undefine
     await rpc('maintain_notifications', {});
     const state = deliveryState(await rpc('get_notification_delivery_state', {}));
     if (!state.enabled) return { code: 'DELIVERY_DISABLED' };
-    const appKey = env('JPUSH_APP_KEY') || '', masterSecret = env('JPUSH_MASTER_SECRET') || '';
-    if (!/^[a-f0-9]{24}$/i.test(appKey) || !/^[a-f0-9]{24,64}$/i.test(masterSecret)
-      || !state.mode || (state.mode === 'test' && !state.testRegistrationIds.length)) return { code: 'PROVIDER_NOT_CONFIGURED' };
+    if (!providerConfigured || !state.mode || (state.mode === 'test' && !state.testRegistrationIds.length)) return { code: 'PROVIDER_NOT_CONFIGURED' };
     const mode = state.mode;
     const headers = { Authorization: `Basic ${btoa(`${appKey}:${masterSecret}`)}`, 'Content-Type': 'application/json' };
     const summary = { claimed: 0, accepted: 0, retry: 0, rejected: 0, held: 0, stale: 0, errors: 0 };

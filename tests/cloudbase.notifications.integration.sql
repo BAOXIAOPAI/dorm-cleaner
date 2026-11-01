@@ -4,6 +4,7 @@
 CREATE ROLE service_role NOLOGIN;
 \ir ../cloudbase/migrations/20261101101000_manual_task_rosters.sql
 \ir ../cloudbase/migrations/20261101111500_notification_delivery.sql
+\ir ../cloudbase/migrations/20261101113900_notification_health.sql
 DO $$
 DECLARE leader jsonb; a jsonb; b jsonb; did uuid; lid uuid; aid uuid; bid uuid; task jsonb; poll jsonb;
  job jsonb; old_job jsonb; batch jsonb; request jsonb; active_device uuid:=gen_random_uuid();
@@ -76,6 +77,7 @@ BEGIN
  PERFORM pg_temp.assert_true((public.maintain_notifications()->>'cleaned')::boolean=false,'daily cleanup is not repeated on every timer');
  SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED;
  RESET ROLE;
+ PERFORM pg_temp.assert_true((SELECT maintenance_last_run_at IS NOT NULL FROM dorm_private.push_delivery_config WHERE singleton),'successful scheduler maintenance updates private health timestamp');
  PERFORM pg_temp.assert_true((SELECT status='REJECTED' FROM public.polls WHERE id=(poll->>'id')::uuid),'timeout settled');
  PERFORM pg_temp.assert_true(EXISTS(SELECT 1 FROM public.member_notifications WHERE poll_id=(poll->>'id')::uuid AND kind='POLL_EXPIRED'),'timeout creates personal messages');
  SET LOCAL ROLE service_role; PERFORM public.set_push_delivery_enabled(false);
