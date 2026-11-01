@@ -36,6 +36,8 @@ function failure(error: unknown, name: string): Error {
   };
   return Object.assign(new Error(messages[error.code] || '云端操作未完成，请稍后重试'), {
     code: ['PIN_INVALID', 'PIN_LOCKED'].includes(error.code) ? 'AUTH_REQUIRED' : error.code === 'CANCELLED' ? 'ABORTED' : error.code,
+    status: error.status,
+    retryAfterMs: error.retryAfterMs,
   });
 }
 

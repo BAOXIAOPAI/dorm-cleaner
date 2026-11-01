@@ -43,3 +43,11 @@ test('a timed-out write is not retried or presented as a successful state update
  await assert.rejects(s.provider.completeCleaning({taskId:id(5),memberId:who.member.id}),e=>e.code==='TIMEOUT');
  assert.equal(writes,1);
 });
+test('friendly provider errors preserve server backoff without exposing response text',async()=>{
+ const who=identity(2);let reads=0;
+ const s=setup(async name=>{if(name==='join_or_create_dorm')return who;reads++;throw new CloudBaseHttpError('HTTP_ERROR','rpc',503,120000);});
+ await s.provider.joinOrCreateDorm(params);
+ await assert.rejects(s.provider.getDormDetails(who.dorm.id),e=>e.code==='HTTP_ERROR'&&e.status===503&&e.retryAfterMs===120000);
+ await assert.rejects(s.provider.getDormDetails(who.dorm.id));assert.equal(reads,1);
+ await assert.rejects(s.provider.getDormDetails(who.dorm.id,{force:true}));assert.equal(reads,2);
+});
