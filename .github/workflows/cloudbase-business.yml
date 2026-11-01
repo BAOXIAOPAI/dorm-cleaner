@@ -2,7 +2,7 @@ name: Build CloudBase business preview APK
 
 on:
   push:
-    branches: [codex/cloudbase-migration-phase-b, codex/manual-task-rosters]
+    branches: [codex/cloudbase-migration-phase-b, codex/manual-task-rosters, codex/cloudbase-notifications]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,9 @@ jobs:
       EXPO_PUBLIC_CLOUDBASE_BUSINESS: '1'
       EXPO_PUBLIC_CLOUDBASE_ENV_ID: susu-example-project
       EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY }}
+      EXPO_PUBLIC_JPUSH_APP_KEY: ${{ vars.EXPO_PUBLIC_CLOUDBASE_JPUSH_APP_KEY }}
+      EXPO_PUBLIC_JPUSH_CHANNEL: susu-cloudbase
+      JPUSH_HUAWEI_AGCONNECT_FILE: config/huawei-cloudbase.public.json
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +41,7 @@ jobs:
       - name: Require the exact test environment and public key without printing it
         run: node -e "require('./scripts/cloudbase-verify-env.cjs').verificationEnv()"
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/verify-cloudbase-push-build.cjs
       - run: pnpm check
       - run: node scripts/fetch-android-template.cjs
       - run: pnpm exec expo prebuild --platform android --no-install --template ./dist/build-cache/expo-template-52.0.79.tgz
@@ -58,20 +62,23 @@ jobs:
       - name: Verify installable APK and record provenance
         run: |
           mkdir -p dist/cloudbase-apk
-          cp android/app/build/outputs/apk/release/app-release.apk dist/cloudbase-apk/susu-cloudbase-business-preview.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/cloudbase-apk/susu-cloudbase-business-preview.apk > dist/cloudbase-apk/SIGNATURE.txt
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/cloudbase-apk/susu-cloudbase-business-preview.apk > dist/cloudbase-apk/PACKAGE.txt
+          cp android/app/build/outputs/apk/release/app-release.apk dist/cloudbase-apk/susu-0.3.7-cloudbase.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/cloudbase-apk/susu-0.3.7-cloudbase.apk > dist/cloudbase-apk/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/cloudbase-apk/susu-0.3.7-cloudbase.apk > dist/cloudbase-apk/PACKAGE.txt
           node <<'NODE'
           const fs=require('node:fs');
           const crypto=require('node:crypto');
           const root='dist/cloudbase-apk';
-          const apk='susu-cloudbase-business-preview.apk';
+          const apk='susu-0.3.7-cloudbase.apk';
           const meta=fs.readFileSync(`${root}/PACKAGE.txt`,'utf8');
           if(!meta.includes("name='com.dorm.cleaner.cloudbaseverify'")) throw new Error('Unexpected APK package');
+          if(!meta.includes("versionName='0.3.7'") || !meta.includes("versionCode='4'")) throw new Error('Unexpected APK version');
           if(!meta.includes("launchable-activity:")) throw new Error('No launchable activity');
+          const cert=fs.readFileSync(`${root}/SIGNATURE.txt`,'utf8');
+          if(!cert.includes('fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c')) throw new Error('Cannot upgrade build3: signing certificate changed');
           const sha=crypto.createHash('sha256').update(fs.readFileSync(`${root}/${apk}`)).digest('hex');
           fs.writeFileSync(`${root}/SHA256SUMS`,`${sha}  ${apk}\n`);
-          fs.writeFileSync(`${root}/BUILD.json`,JSON.stringify({commit:process.env.GITHUB_SHA,package:'com.dorm.cleaner.cloudbaseverify',mode:'business-preview',sha256:sha,at:new Date().toISOString()},null,2));
+          fs.writeFileSync(`${root}/BUILD.json`,JSON.stringify({commit:process.env.GITHUB_SHA,package:'com.dorm.cleaner.cloudbaseverify',versionName:'0.3.7',versionCode:4,mode:'business-push-preview',sha256:sha,at:new Date().toISOString()},null,2));
           NODE
       - uses: actions/upload-artifact@v4
         with:

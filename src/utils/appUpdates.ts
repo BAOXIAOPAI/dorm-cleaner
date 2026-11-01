@@ -8,10 +8,11 @@ export interface AndroidRelease {
 }
 
 // Treat remote metadata as untrusted. Only the dedicated release repository may supply APKs.
-export function parseAndroidRelease(value: unknown): AndroidRelease {
+const previewPackages = ['com.dorm.cleaner.preview', 'com.dorm.cleaner.cloudbaseverify'];
+export function parseAndroidRelease(value: unknown, expectedPackage = 'com.dorm.cleaner.preview'): AndroidRelease {
   const r = value as Partial<AndroidRelease> | null;
   if (!r || r.schemaVersion !== 1 || r.channel !== 'android-preview'
-    || r.packageName !== 'com.dorm.cleaner.preview'
+    || !previewPackages.includes(expectedPackage) || r.packageName !== expectedPackage
     || typeof r.versionName !== 'string' || !/^\d+\.\d+\.\d+$/.test(r.versionName)
     || !Number.isSafeInteger(r.versionCode) || r.versionCode! < 1
     || typeof r.apkUrl !== 'string'
@@ -32,12 +33,14 @@ export function canUpgrade(release: AndroidRelease, installed: { packageName: st
     && installed.sdk >= release.minSdk && release.versionCode > installed.versionCode;
 }
 
-export async function fetchAndroidRelease(): Promise<AndroidRelease> {
+export async function fetchAndroidRelease(packageName = 'com.dorm.cleaner.preview'): Promise<AndroidRelease> {
+  if (!previewPackages.includes(packageName)) throw new Error('当前安装包暂无对应更新渠道');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(RELEASE_MANIFEST_URL, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    const manifest = packageName === 'com.dorm.cleaner.cloudbaseverify' ? `${DOWNLOAD_PAGE_URL}/cloudbase/latest.json` : RELEASE_MANIFEST_URL;
+    const response = await fetch(manifest, { signal: controller.signal, headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('暂时无法检查更新，请稍后重试');
-    return parseAndroidRelease(await response.json());
+    return parseAndroidRelease(await response.json(), packageName);
   } finally { clearTimeout(timeout); }
 }

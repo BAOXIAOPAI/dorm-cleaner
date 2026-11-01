@@ -26,7 +26,7 @@ export function AppUpdateControl() {
   const check = async () => {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(''); setRelease(null);
-    try { setRelease(await fetchAndroidRelease()); }
+    try { setRelease(await fetchAndroidRelease(installed.packageName)); }
     catch { setError('暂时无法检查更新，请检查网络后重试。'); }
     finally { lock.current = false; setBusy(false); }
   };

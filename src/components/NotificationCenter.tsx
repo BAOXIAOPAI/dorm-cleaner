@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Bell } from 'lucide-react-native';
 import { useDorm } from '../context/DormContext';
@@ -24,6 +25,7 @@ export function NotificationCenter({ onOpenTask }: Props) {
   const [visible, setVisible] = useState(false), [busy, setBusy] = useState(false);
   const [pushStatus, setPushStatus] = useState(getRemotePushStatus);
   const lock = useRef(false), identity = useRef('');
+  const enabling = useRef(false);
   const { confirm, notify } = useFeedback();
   identity.current = `${currentDorm?.id}:${currentMember?.id}`;
   useEffect(() => subscribePushStatus(setPushStatus), []);
@@ -70,17 +72,29 @@ export function NotificationCenter({ onOpenTask }: Props) {
     notify(banner.title, banner.body);
     dismissBanner();
   }, [banner?.id]);
-  const enable = async () => {
-    if (busy || !currentDorm || !currentMember) return;
-    if (!await confirm('开启系统通知', '苏宿使用极光及手机厂商推送处理设备、网络信息和推送标识，用于接收投票、当班与完成提醒。你可随时在这里关闭。', '同意并开启')) return;
+  const enable = useCallback(async () => {
+    if (enabling.current || !currentDorm || !currentMember) return;
     const before = identity.current, record = bindDiagnosticRecorder();
-    setBusy(true);
+    enabling.current = true; setBusy(true);
     try {
+      if (!await confirm('开启后台通知', '开启后可在通知栏接收投票、当班与完成提醒。苏宿使用极光及手机厂商推送处理设备、网络信息和推送标识，你可随时关闭。', '同意并开启')) return;
       if (before !== identity.current) return;
       await enableRemotePush({ dormId: currentDorm.id, memberId: currentMember.id });
     } catch (e) { void record('notification', e); notify('开启失败', '请稍后重试。'); }
-    finally { setBusy(false); }
-  };
+    finally { enabling.current = false; setBusy(false); }
+  }, [currentDorm?.id, currentMember?.id, confirm, notify]);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || isMockMode || pushStatus !== 'consent_required') return;
+    let active = true;
+    const before = identity.current, record = bindDiagnosticRecorder();
+    void (async () => {
+      const key = '@susu_push_prompted_v1';
+      if (await AsyncStorage.getItem(key) === 'true' || !active || before !== identity.current) return;
+      await AsyncStorage.setItem(key, 'true');
+      if (active && before === identity.current) await enable();
+    })().catch(e => { void record('notification', e); });
+    return () => { active = false; };
+  }, [pushStatus, isMockMode, enable]);
   const disable = async () => {
     if (busy) return;
     const record = bindDiagnosticRecorder(); setBusy(true);
@@ -94,7 +108,7 @@ export function NotificationCenter({ onOpenTask }: Props) {
     </Pressable>
     <Sheet visible={visible} title="寝室消息" onClose={() => setVisible(false)}>
       {!isMockMode && <View style={s.push}>
-        {APP_CONFIG.CLOUDBASE_BUSINESS && <Text style={[ui.meta, { marginBottom: 8 }]}>前台同步后会弹出新消息提醒。后台系统推送尚未接通，关闭 App 后不会靠轮询提醒。</Text>}
+        {APP_CONFIG.CLOUDBASE_BUSINESS && <Text style={[ui.meta, { marginBottom: 8 }]}>开启系统通知后，可在后台接收投票、当班与完成提醒。服务端每 15 分钟处理一次，横幅和锁屏展示由手机系统设置控制。</Text>}
         <Text style={ui.meta}>{statusText[pushStatus]}</Text>
         {Platform.OS === 'android' && !['unconfigured', 'unsupported'].includes(pushStatus) && <View style={s.actions}>
           {pushStatus === 'permission_denied' && <Button label="系统设置" variant="text" onPress={() => { void Linking.openSettings(); }} />}

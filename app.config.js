@@ -23,7 +23,7 @@ module.exports = ({ config }) => {
       ...config.android,
       ...(preview ? { package: 'com.dorm.cleaner.preview' } : {}),
       ...(cloudbaseVerify ? { package: 'com.dorm.cleaner.cloudbaseverify', versionCode: 1 } : {}),
-      ...(cloudbaseBusiness ? { package: 'com.dorm.cleaner.cloudbaseverify', versionCode: 3 } : {}),
+      ...(cloudbaseBusiness ? { package: 'com.dorm.cleaner.cloudbaseverify', versionCode: 4 } : {}),
       softwareKeyboardLayoutMode: 'resize',
     },
   };
