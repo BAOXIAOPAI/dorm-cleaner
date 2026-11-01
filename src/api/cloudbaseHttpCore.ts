@@ -1,10 +1,10 @@
 // HTTP-only CloudBase client for Expo 52 / old-architecture React Native.
 // No native storage adapter, hardware ID, background timer or automatic retry.
 export type CloudBaseErrorCode = 'CONFIGURATION' | 'NETWORK' | 'TIMEOUT' | 'HTTP401' | 'HTTP403' | 'PERMISSION'
-  | 'HTTP429' | 'HTTP_ERROR' | 'INVALID_RESPONSE' | 'STORAGE' | 'AUTH_REQUIRED' | 'CANCELLED'
+  | 'HTTP429' | 'HTTP400' | 'HTTP_ERROR' | 'P0001' | 'RATE_LIMITED' | 'INVALID_RESPONSE' | 'STORAGE' | 'AUTH_REQUIRED' | 'CANCELLED'
   | 'PIN_INVALID' | 'PIN_LOCKED';
 export class CloudBaseHttpError extends Error {
-  constructor(readonly code: CloudBaseErrorCode, readonly phase: 'config' | 'storage' | 'auth' | 'rpc', readonly status?: number) {
+  constructor(readonly code: CloudBaseErrorCode, readonly phase: 'config' | 'storage' | 'auth' | 'rpc', readonly status?: number, readonly retryAfterMs?: number) {
     super(`${phase}: ${code}`); this.name = 'CloudBaseHttpError';
   }
 }
@@ -17,6 +17,7 @@ interface StoredState { version: 1; deviceId: string; session: Session | null }
 interface Options {
   envId: string; publishableKey: string; storage: Storage; randomUUID(): string;
   fetch: typeof fetch; now?: () => number; timeoutMs?: number;
+  storageNamespace?: string;
 }
 const object = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -43,7 +44,8 @@ export class CloudBaseHttpClient {
       throw new CloudBaseHttpError('CONFIGURATION', 'config');
     }
     this.baseUrl = `https://${options.envId}.api.tcloudbasegateway.com`;
-    this.storageKey = `@susu_cloudbase_verify:v1:${options.envId}:auth`;
+    if (options.storageNamespace && !/^[a-z_]{1,40}$/.test(options.storageNamespace)) throw new CloudBaseHttpError('CONFIGURATION', 'config');
+    this.storageKey = `@susu_${options.storageNamespace || 'cloudbase_verify'}:v1:${options.envId}:auth`;
     this.now = options.now || Date.now;
   }
   private current(generation: number): void {
@@ -106,9 +108,15 @@ export class CloudBaseHttpClient {
           // trigger token refresh. Read only the code; discard all server prose.
           let errorCode: unknown;
           try { errorCode = object(await response.json())?.code; } catch { /* Status still classifies non-JSON errors. */ }
+          const wait = response.headers?.get('retry-after');
+          const retryAfterMs = wait && /^\d+$/.test(wait) ? Number(wait) * 1000
+            : wait && Number.isFinite(Date.parse(wait)) ? Math.max(0, Date.parse(wait) - this.now()) : undefined;
           throw new CloudBaseHttpError(errorCode === 'DATABASE_42501' || errorCode === '42501' ? 'PERMISSION'
+            : errorCode === 'DATABASE_P0001' || errorCode === 'P0001' ? 'P0001'
+            : errorCode === 'DATABASE_54000' || errorCode === '54000' ? 'RATE_LIMITED'
+            : errorCode === 'DATABASE_22023' || status === 400 ? 'HTTP400'
             : status === 401 ? 'HTTP401' : status === 403 ? 'HTTP403'
-            : status === 429 ? 'HTTP429' : 'HTTP_ERROR', phase, status);
+            : status === 429 ? 'HTTP429' : 'HTTP_ERROR', phase, status, retryAfterMs);
         }
         try { return await response.json(); }
         catch { throw new CloudBaseHttpError('INVALID_RESPONSE', phase); }
@@ -123,6 +131,8 @@ export class CloudBaseHttpClient {
       ]);
     } catch (error) {
       if (error instanceof CloudBaseHttpError) throw error;
+      if (object(error)?.stage === 'TIMEOUT') throw new CloudBaseHttpError('TIMEOUT', phase);
+      if (object(error)?.stage === 'ABORT') throw new CloudBaseHttpError('CANCELLED', phase);
       throw new CloudBaseHttpError('NETWORK', phase);
     } finally { if (timer !== undefined) clearTimeout(timer); }
   }

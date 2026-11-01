@@ -131,7 +131,7 @@ BEGIN
   PERFORM dorm_private.lock_identity();
   PERFORM dorm_private.require_actor(p_dorm_id,p_member_id);
   details:=dorm_private.get_dorm_details(p_dorm_id);
-  SET CONSTRAINTS notify_poll_event,notify_cleaning_event IMMEDIATE;
+  SET CONSTRAINTS public.notify_poll_event,public.notify_cleaning_event IMMEDIATE;
   RETURN jsonb_build_object('details',details,'notifications',public.read_member_messages(p_dorm_id,p_member_id));
 END $$;
 REVOKE ALL ON FUNCTION public.read_member_messages(uuid,uuid,uuid),public.sync_dorm(uuid,uuid) FROM PUBLIC,anon,authenticated;

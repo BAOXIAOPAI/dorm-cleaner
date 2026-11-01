@@ -119,6 +119,17 @@ test('CloudBase timeout also covers a response body that never arrives', async (
   await assert.rejects(new CloudBaseHttpClient(s.options).ensureSession(), code('TIMEOUT'));
 });
 
+test('CloudBase keeps native XHR timeout classification and honors rate-limit waiting without server text', async () => {
+  const timeout = setup(async () => { throw Object.assign(new Error('private native failure'), { stage: 'TIMEOUT' }); });
+  await assert.rejects(timeout.client.ensureSession(), code('TIMEOUT'));
+  const limited = setup(async () => ({ ...response({ message: 'private server content' }, 429), headers: { get: () => '120' } }));
+  await assert.rejects(limited.client.ensureSession(), error => code('HTTP429')(error) && error.retryAfterMs === 120000 && !error.message.includes('private'));
+  const storage = new Map(); const s = setup(async () => response(token()), storage);
+  const business = new CloudBaseHttpClient({ ...s.options, storageNamespace: 'cloudbase_business' });
+  await Promise.all([business.ensureSession(), s.client.ensureSession()]);
+  assert.notEqual(business.storageKey, s.client.storageKey); assert.equal(storage.size, 2);
+});
+
 test('verification reports contain only step data; repeat runs confirm probe continuity and stop in background', async () => {
   const probe = { probeId: deviceId, phase: 'synthetic-only', role: 'anon' };
   const s = setup(async c => response(c.path.includes('/auth/') ? token() : c.path.includes('session_info')
