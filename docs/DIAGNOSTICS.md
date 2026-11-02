@@ -2,6 +2,16 @@
 
 实现位置：`src/utils/diagnosticsCore.ts`、`src/utils/diagnostics.ts`、`src/components/DiagnosticsControl.tsx`。
 
+## 当前云端体验版（2026-11-03）
+
+0.3.7 / build4「苏宿云端体验」已包含本机脱敏记录、Android 文字分享和用户主动上传入口。位置与 [用户指南](USER_GUIDE.md#7-遇到问题导出或上传日志)一致。CloudBase 真实 App 数据层的合成诊断上传、成员切换归属及退出已验证，见 [迁移实施记录](operations/CLOUDBASE_MIGRATION_PROGRESS_20261101.md)；实体手机分享、上传编号显示和异常捕获仍待验收，不以后台或脚本结果替代。
+
+CloudBase 与下方旧 Supabase 部署记录有两处区别：上传使用经认证的 `submit_diagnostic_report(p_report jsonb, p_member_id uuid)`，服务端核对当前成员并冻结提交归属；报告正文仍不包含成员 ID。相同身份、成员及相同完整报告幂等，每个安装认证身份每小时最多六份新报告。报告保留 30 天，由 15 分钟通知维护任务在按日清理门槛到期后执行，不使用旧 Supabase 的 03:15 Cron。不得把这些清理安排混为同一后端。
+
+“没有收到系统通知”可能没有 JavaScript 异常记录。原生推送 SDK、厂商离线链路和系统省电拦截未全部接入本机错误日志；当前日志不构成通知投递回执。排查需同时记录消息页登记状态、设备型号、触发与接收时间、后台 / 锁屏状态及通知栏情况，步骤见 [手机验收表](operations/ANDROID_0.3.7_ACCEPTANCE.md)。本轮只校正文档，没有新增日志采集、自动上传或读取真实用户报告。
+
+## 历史 Supabase 部署记录
+
 更新：2026-10-31。真实 Supabase 的 `submit_diagnostic_report` 已部署，并由全新合成身份通过真实 SDK 上传、幂等及非法字段验收。日志功能随 0.3.4 / versionCode 7 提供；网页实际打开面板显示 0.3.4，点击复制后成功提示，空记录时上传禁用。Android 系统分享和实体手机异常捕获尚待验收。完整部署进度见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
 
 0.3.5 / versionCode 8 源码准备（尚未发布）：无响应的 Auth fetch 失败现在按 `NETWORK` 分类，已识别的 HTTP 状态保留 HTTP 码，其他未知情况仍为 `UNKNOWN`。固定登录提示不拼接原始响应。构建号改从 SDK 52 的原生平台元数据读取并以嵌入配置兜底，诊断与更新检查共用；旧日志的版本及 UNKNOWN 分类不被重写。这些修复不会解决国内网络可达性问题，参见[本轮验证记录](operations/CLOUDBASE_EVALUATION.md)。

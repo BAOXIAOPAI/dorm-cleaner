@@ -6,7 +6,7 @@
 
 - 浏览器权限恢复，用户重新登录华为并明确授权将本应用 App Secret 保存到极光同名应用的华为通道。仅厂商控制台持有该服务端参数；没有将其加入 App、函数源码或 Git。
 - 极光显示“华为 · 已启用”，AppID `100000002`、标题“苏宿”、入口 `com.dorm.cleaner.cloudbaseverify.MainActivity`；页面当前厂商配置为 1/8。无密钥截图保存在忽略目录 `dist/huawei-channel-enabled.png`。
-- 华为申请记录已显示 2026-11-01 20:22:15 的“工作事项提醒”**审核通过**；截图 `dist/huawei-category-approved.png`。下文“待接通/审核中”保留为前一阶段记录，以本段为最新状态。
+- 华为申请记录已显示 2026-11-01 20:22:15 的“工作事项提醒”**审核通过**；截图 `dist/huawei-category-approved.png`。11 月 3 日已将下方配置摘要同步到此状态，避免旧待办误导。
 - CloudBase 新请求携带 `classification=1`、`huawei.category=WORK`、`importance=NORMAL`；已持久化请求重试时保持原始内容，旧 Supabase 推送逻辑未修改。分类参数依据 [极光官方分类指南](https://docs.jiguang.cn/jpush/client/Android/android_channel_id)。
 - 本地 `pnpm check` 148 项回归通过，独立函数类型检查与打包通过。更新 `susu-notifications` 代码后状态 Active，实际调度返回 `BATCH_COMPLETED`、claimed=0、errors=0，请求 `example-request-id`。更新前函数包备份于 `dist/backups/20261102-before-huawei-work-function`。
 - 仅服务端与厂商配置改变，已发布 0.3.7/4 APK 无需重装。仍未取得真实设备离线送达、横幅、锁屏和冷启动点击的验收结果，不能将配置成功称为手机已送达。
@@ -24,8 +24,8 @@
 - CloudBase 测试环境 `susu-example-project`，函数 `susu-notifications`，唯一 timer `susu-quarter-hour`，cron `0 8,23,38,53 * * * * *`。256 MB、110 秒、每批上限 8 条、并发 4；空队列立即结束，没有常驻轮询。低流量每天 96 次调度，不能据此承诺固定账单或无限积压均一小时到达。
 - 为云端体验包单独创建极光应用“苏宿云端体验”，AppKey 与 Android 包名一致；服务端凭证检查实际返回 200。旧“苏宿”推送应用不改包名。
 - 2026-11-01 20:34:20 开启服务端发送，`enabled=true`、`mode=production`，仅对明确同意并登记的设备推送新事件。开启前配置与计数备份于忽略目录 `dist/backups/20261101-before-037-enable.json`（0600）。历史 53 个 held 推送信封转为过期，69 条个人消息全部保留；开启时真实活跃设备数为 0。实际调用调度返回 `BATCH_COMPLETED`、claimed=0、errors=0（请求 `example-request-id`），不是手机送达证明。
-- 华为 AppID `100000002`，配置本包名及 build3 证书 SHA-256；客户端仅包含不含密钥的公开配置。推送服务已开通；“工作事项提醒”于 2026-11-01 20:22:15 提交，状态为审核中。审核前遵循默认配额，不提前标记分类获批。
-- 华为与极光之间的通道保存核验：待完成。极光控制台曾出现 `Failed to fetch`、`ERR_CONNECTION_CLOSED`，随后本地浏览器工具返回 `Local browser use is disabled in Work settings`；用户表示没有改动设置，再查仍相同。不得据华为侧开通就声称整条厂商链路已验收。
+- 华为 AppID `100000002`，配置本包名及 build3 证书 SHA-256；客户端仅包含不含密钥的公开配置。“工作事项提醒”于 2026-11-01 20:22:15 提交，11 月 2 日已核验审核通过。
+- 华为与极光通道已于 11 月 2 日保存并核验“已启用”。此前控制台网络失败和浏览器权限禁用曾阻塞配置，现已处理；当前剩余关卡为真实手机送达，而非重复保存通道参数。
 - 荣耀、vivo 等独立厂商通道未接通；普通 Android 后台可依赖极光连接，但进程被清除、省电限制、强行停止等场景不能保证送达。纯 HarmonyOS NEXT 不在此 Android APK 验收范围。
 - CloudBase 服务端 key 有效期至 （原凭据到期时间已省略）（北京时间），届时需轮换。所有服务端密钥仅保存于函数或厂商控制台，不进入 App、源码、公开发布资料。
 
@@ -38,7 +38,7 @@
 - 已发布 [v0.3.7-cloudbase.1](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.7-cloudbase.1)，远端 APK asset 的 size、state、digest 与本地核验结果一致。独立更新清单通过实际客户端解析器；build3 可升级，旧 preview 清单与跨包拒绝规则保持有效。
 - [下载页](https://baoxiaopai.github.io/susu-downloads/) 发布提交 `d6761adbc368d31b01fba55ec2c3e4e5df1af47d`；[Pages 部署 41308117616](https://github.com/BAOXIAOPAI/susu-downloads/actions/runs/41308117616) 成功。公网 HTTP 核验首页、JS、CloudBase 清单和旧清单均为 200；云端版显示 0.3.7/4、APK SHA 一致，旧清单仍为原包名。浏览器工具禁用，因此没有宣称完成本轮实际界面操作或视觉验收。
 - 云端自动调度成功时间已核对到开启后的 2026-11-01 20:38:03；真实极光凭证预检通过，不发送伪造设备通知。
-- 尚待用户安装本轮 APK 后统一验收：真实设备注册、后台/锁屏/横幅、通知点击冷启动、身份切换以及厂商离线送达。代码检查和构建成功不能替代这些真机结果。
+- 尚待用户安装本轮 APK 后按 [手机验收表](ANDROID_0.3.7_ACCEPTANCE.md)统一验收：真实设备注册、后台/锁屏/横幅、通知点击冷启动、身份切换以及厂商离线送达。代码检查和构建成功不能替代这些真机结果。
 
 ## 回滚
 
