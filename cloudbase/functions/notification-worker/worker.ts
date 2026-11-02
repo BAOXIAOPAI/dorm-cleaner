@@ -68,10 +68,20 @@ export function createNotificationWorker(env: (key: string) => string | undefine
                 const response = await fetcher('https://api.jpush.cn/v3/push/cid?count=1', { headers, signal: AbortSignal.timeout(8000) });
                 const allocation = classifyJPushCidResponse(response.status, await response.text(), appKey);
                 if (allocation.result !== 'allocated') failure = allocation;
-                else payload = readPersistedPushRequest(await rpc('persist_push_request', {
+                else {
+                  // Huawei WORK classification for this app was approved on 2026-11-02.
+                  // Persist it with the CID; an existing retry keeps its exact original request.
+                  const request = makeJPushPayload(job, mode);
+                  const options = request.options as Record<string, unknown>;
+                  request.options = { ...options, classification: 1, third_party_channel: {
+                    ...(options.third_party_channel as Record<string, unknown> || {}),
+                    huawei: { category: 'WORK', importance: 'NORMAL' },
+                  } };
+                  payload = readPersistedPushRequest(await rpc('persist_push_request', {
                   p_notification_id: job.notificationId, p_claim_token: job.claimToken,
-                  p_request: { ...makeJPushPayload(job, mode), cid: allocation.cid },
+                  p_request: { ...request, cid: allocation.cid },
                 }), job, appKey);
+                }
               }
               if (failure) outcome = failure;
               else if (!payload || await rpc('validate_push_claim', { p_notification_id: job.notificationId, p_claim_token: job.claimToken }) !== true) { summary.stale++; continue; }

@@ -2,6 +2,15 @@
 
 本轮面向 `com.dorm.cleaner.cloudbaseverify`（“苏宿云端体验”），versionName `0.3.7`、versionCode `4`。延续 build3 的包名和测试签名，可覆盖升级；旧 `com.dorm.cleaner.preview` 使用独立更新清单，不交叉升级。此包仍是内部体验版，使用模板测试证书。
 
+## 2026-11-02 华为通道完成接通
+
+- 浏览器权限恢复，用户重新登录华为并明确授权将本应用 App Secret 保存到极光同名应用的华为通道。仅厂商控制台持有该服务端参数；没有将其加入 App、函数源码或 Git。
+- 极光显示“华为 · 已启用”，AppID `100000002`、标题“苏宿”、入口 `com.dorm.cleaner.cloudbaseverify.MainActivity`；页面当前厂商配置为 1/8。无密钥截图保存在忽略目录 `dist/huawei-channel-enabled.png`。
+- 华为申请记录已显示 2026-11-01 20:22:15 的“工作事项提醒”**审核通过**；截图 `dist/huawei-category-approved.png`。下文“待接通/审核中”保留为前一阶段记录，以本段为最新状态。
+- CloudBase 新请求携带 `classification=1`、`huawei.category=WORK`、`importance=NORMAL`；已持久化请求重试时保持原始内容，旧 Supabase 推送逻辑未修改。分类参数依据 [极光官方分类指南](https://docs.jiguang.cn/jpush/client/Android/android_channel_id)。
+- 本地 `pnpm check` 148 项回归通过，独立函数类型检查与打包通过。更新 `susu-notifications` 代码后状态 Active，实际调度返回 `BATCH_COMPLETED`、claimed=0、errors=0，请求 `example-request-id`。更新前函数包备份于 `dist/backups/20261102-before-huawei-work-function`。
+- 仅服务端与厂商配置改变，已发布 0.3.7/4 APK 无需重装。仍未取得真实设备离线送达、横幅、锁屏和冷启动点击的验收结果，不能将配置成功称为手机已送达。
+
 ## 本轮能力
 
 - 登录云端宿舍后首次提供系统通知开启入口，明确征得极光及厂商 SDK 同意，再申请 Android 通知权限。拒绝后可从消息页重新开启；关闭会停止设备推送并注销登记。

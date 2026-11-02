@@ -75,6 +75,17 @@ test('a lost response retries the persisted CID and exact request without alloca
   assert.deepEqual(JSON.parse(f.requests[0].init.body),providerRequest);
   assert.equal(f.calls.at(-1).args.p_result,'retry');
 });
+test('new CloudBase notifications use approved Huawei WORK classification in both delivery modes', async () => {
+  for (const mode of ['test','production']) {
+    const f = fixture({state:{enabled:true,mode,testRegistrationIds:['registrationTest']}});
+    await f.run();
+    const request = f.calls.find(c=>c.name==='persist_push_request').args.p_request;
+    assert.equal(request.options.classification,1);
+    assert.deepEqual(request.options.third_party_channel.huawei,{category:'WORK',importance:'NORMAL'});
+    assert.equal(request.options.third_party_channel.vivo?.push_mode,mode==='test'?1:undefined);
+    assert.deepEqual(JSON.parse(f.requests[1].init.body),request);
+  }
+});
 test('test allowlist and revoked in-flight claims prevent sends', async () => {
   const unlisted = fixture({ jobs:[{ ...job, registrationId:'registrationOther' }] });
   assert.equal((await unlisted.run()).held,1); assert.equal(unlisted.requests.length,0);
