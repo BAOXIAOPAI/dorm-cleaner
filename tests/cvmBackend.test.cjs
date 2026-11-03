@@ -3,6 +3,15 @@ const assert = require('node:assert/strict');
 const { createServer, hash } = require('../backend/cvm/server.cjs');
 const { rpcQuery, clientRpc, workerRpc, transaction } = require('../backend/cvm/rpc.cjs');
 const { createDirectNotificationWorker } = require('../cloudbase/functions/notification-worker/worker.ts');
+const {validateInput}=require('../backend/cvm/install-push.cjs');
+
+test('CVM push provisioning rejects old provider keys, shell injection and extra environment variables',()=>{
+  const input=`JPUSH_APP_KEY=c1c1c1c1c1c1c1c1c1c1c1c1\nJPUSH_MASTER_SECRET=${'c'.repeat(24)}\n`;
+  assert.equal(validateInput(input),input);
+  for(const invalid of [input.replace('c1c1c1c1c1c1c1c1c1c1c1c1','b2b2b2b2b2b2b2b2b2b2b2b2'),input+'EXTRA=unsafe\n',input.replace('c'.repeat(24),'$(touch /tmp/unsafe)'),input.repeat(2),null]){
+    assert.throws(()=>validateInput(invalid));
+  }
+});
 
 test('CVM RPC whitelist cannot execute worker RPCs, SQL identifiers or extra caller identity', () => {
   for (const name of ['maintain_notifications','set_push_delivery_enabled','__proto__','constructor','sync_dorm;select 1']) {

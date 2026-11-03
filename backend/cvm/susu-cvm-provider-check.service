@@ -1,0 +1,20 @@
+[Unit]
+Description=Validate independent CVM JPush credentials without sending notifications
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=susu_worker
+Group=susu_worker
+WorkingDirectory=/opt/susu-cvm/current
+EnvironmentFile=/etc/susu-cvm/push.env
+ExecStart=/usr/bin/node --max-old-space-size=64 validate-provider.cjs
+TimeoutStartSec=20
+MemoryMax=128M
+TasksMax=32
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

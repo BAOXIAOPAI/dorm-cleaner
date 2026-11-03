@@ -31,5 +31,7 @@
 - 安装过程健康探测先于进程 ready，命令首次 exit 7；实际服务正常。`0747298` 增加有限就绪重试，待后续 release 使用，未把此误报描述成服务宕机。
 - 自动审批拒绝公网写入验收，理由是现有 `susu_cvm_test` 已有真实 beta 数据，要求针对新增合成宿舍的明确授权。已向用户说明并提出确认；未经回复不运行写入测试或原生在线验收。APK 构建默认只打包，手动在线原生验收独立选择。
 - 华为新 APP ID 创建表单已填在用户当前“苏宿”项目，未提交；用户待确认华为创建、华为新 AppSecret → 新极光通道、极光新 Master Secret → 自有 CVM `/etc/susu-cvm/push.env` 三个指定步骤。密钥不进 Git、日志或 APK。
+- 客户端准备提交 `948a6fe` 已备份，原生只打包构建 [41617002067](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41617002067)；未获在线写入验收授权前不会运行其 native acceptance。后续华为新 AppID 配好后需重新构建最终候选，不能将目前未含华为配置的准备包当成最终通知版发布。
+- `install-push.cjs` 是 root-only 私有配置工具：凭据只从 SSH stdin 输入，拒绝旧 AppKey、额外环境变量及 shell 表达式，原子创建 0600 文件且拒绝覆盖既有配置；先运行独立的无发送 provider preflight，通过后再重启 daemon。代码准备并通过 168 项回归，目前未使用真实密钥。
 
 新旧 release 目录、备份路径、CI / APK 来源和实际送达结果将在完成后补记。荣耀 / vivo 既有资质限制仍需单独解决，不能用构建成功声称其离线厂商通道可用。
