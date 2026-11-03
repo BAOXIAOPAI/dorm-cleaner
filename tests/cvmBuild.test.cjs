@@ -16,6 +16,9 @@ test('CVM APK installs as a third independent package and refuses old provider/p
     }
     process.env.EXPO_PUBLIC_JPUSH_APP_KEY=require('../config/cvm-push.public.json').appKey;
     assert.equal(configure({config:base}).android.package,'com.dorm.cleaner.cvmtest');
+    const huawei=require('../config/huawei-cvm.public.json');
+    assert.equal(huawei.client.app_id,'100000001');assert.equal(huawei.client.package_name,'com.dorm.cleaner.cvmtest');
+    assert.equal(configure({config:base}).plugins.find(p=>Array.isArray(p)&&p[0]==='./plugins/withJPush')[1].huawei.agconnectFile,'./config/huawei-cvm.public.json');
     process.env.EXPO_PUBLIC_JPUSH_APP_KEY=require('../config/cloudbase-push.public.json').appKey;
     assert.throws(()=>configure({config:base}),/isolated/);delete process.env.EXPO_PUBLIC_JPUSH_APP_KEY;
     delete process.env.EXPO_PUBLIC_CVM_TEST;

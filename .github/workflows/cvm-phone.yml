@@ -33,6 +33,7 @@ jobs:
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ''
       EXPO_PUBLIC_JPUSH_APP_KEY: c1c1c1c1c1c1c1c1c1c1c1c1
       EXPO_PUBLIC_JPUSH_CHANNEL: susu-cvm
+      JPUSH_HUAWEI_AGCONNECT_FILE: ./config/huawei-cvm.public.json
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
     steps:
       - uses: actions/checkout@v4

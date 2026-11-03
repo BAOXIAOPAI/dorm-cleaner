@@ -10,7 +10,8 @@ module.exports = ({ config }) => {
   if (cvmTest && (cvmPush.packageName !== 'com.dorm.cleaner.cvmtest' || !/^[a-f0-9]{24}$/.test(cvmPush.appKey))) throw new Error('Invalid CVM push configuration');
   if (cvmTest && process.env.EXPO_PUBLIC_CVM_API_URL !== 'https://192.0.2.10') throw new Error('Unexpected CVM test endpoint');
   const huaweiFile = process.env.JPUSH_HUAWEI_AGCONNECT_FILE ||
-    (preview && process.env.EXPO_PUBLIC_JPUSH_APP_KEY ? './config/huawei-push.public.json' : '');
+    (cvmTest && process.env.EXPO_PUBLIC_JPUSH_APP_KEY ? './config/huawei-cvm.public.json'
+      : preview && process.env.EXPO_PUBLIC_JPUSH_APP_KEY ? './config/huawei-push.public.json' : '');
   return {
     ...config,
     plugins: [
