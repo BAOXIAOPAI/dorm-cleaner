@@ -8,8 +8,19 @@ const args=['-T','-i',process.env.SUSU_SSH_KEY_FILE || (()=>{throw Error('Set SU
   'deploy-user@192.0.2.10',`sudo -n -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -v fixture_dorm=${fixture} -d susu_cvm_test`];
 const sql=fs.readFileSync(path.join(root,'scripts/prepare-cvm-push-acceptance.sql'),'utf8');
 (async()=>{
+  let connectionFailures=0;
   for(let i=0;i<180;i++){
-    const result=execFileSync('ssh',args,{input:sql,encoding:'utf8',timeout:20000}).trim();
+    let result;
+    try {
+      result=execFileSync('ssh',args,{input:sql,encoding:'utf8',timeout:20000,stdio:['pipe','pipe','pipe']}).trim();
+      connectionFailures=0;
+    } catch(error) {
+      // A transient transport loss must not abort before the SDK registers.
+      // SQL/authorization failures still stop immediately; never relax the scope guard.
+      if(error.status!==255 || ++connectionFailures>3)throw Error('Acceptance setup connection failed');
+      await new Promise(resolve=>setTimeout(resolve,5000));
+      continue;
+    }
     if(result==='t'){console.log(JSON.stringify({testDeviceAllowed:true,fixture}));return;}
     if(result!=='f')throw Error('Unexpected test setup response');
     await new Promise(resolve=>setTimeout(resolve,5000));

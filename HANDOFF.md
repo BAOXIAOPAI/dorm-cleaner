@@ -1,12 +1,15 @@
 # 苏宿：新会话交接（2026-11-03）
 
-## 接续中：实时同步及独立推送（尚未最终交付）
+## 最新交付：CVM 0.3.8 实时同步及独立通知
 
-用户已反馈 CVM 独立包业务实测无异常，要求继续 realtime 通知并交付可用版本。实时服务端提交 `13adb51` 已备份 GitHub 并部署，增量迁移已执行，升级前备份已成功还原到独立验证库。API / WSS / 事件通知 daemon 健康；GitHub App / PG18 CI 均通过。安装脚本就绪探测修复为 `0747298`。详情见 [实时升级记录](docs/operations/CVM_REALTIME_20261103.md)。
+用户已反馈 CVM 独立包业务测试无异常，要求继续 realtime 通知并交付可用版本，同时保留以前版本。**现已完成 0.3.8 / code 2，原 CVM 包名和签名覆盖升级，旧 CloudBase 保留。** 详情见 [0.3.8 发布记录](docs/operations/VERSION_0.3.8_CVM.md)和 [实时升级记录](docs/operations/CVM_REALTIME_20261103.md)。
 
-客户端准备 0.3.8 / code 2，同 `com.dorm.cleaner.cvmtest` / 原 CVM 签名，保留旧 CloudBase 包。含前台 WSS、重连补同步、后台断开、身份切换隔离及 CVM 独立更新渠道。推送 SDK 接入新极光“苏宿 CVM”，应用已由用户明确确认创建，公开配置在 `config/cvm-push.public.json`。**发送仍关闭，不能称最终通知版已经交付。**
-
-用户已明确确认华为独立应用创建、华为新 AppSecret → 新极光通道、极光新 Master Secret → 自有 CVM `/etc/susu-cvm/push.env` 三项；也明确允许新增独立验收宿舍，不改已有宿舍记录。此前自动审批针对写入验收的阻塞已经解除，不要重复索取这些授权。随后华为分类须知也已确认。新华为 AppID `100000001` 已绑定 CVM 包名及原签名，极光华为通道已启用，工作事项提醒分类已审核通过（北京时间 19:48 提交）。Master Secret 已由 root 工具安装为 0600 文件并通过无发送验证，本机临时文件已清理。当前服务 `/opt/susu-cvm/releases/cvm-push-e9130b9`。公网完整 WSS 验收通过（本轮 77ms）。后台发送仍待真实 CI 设备白名单验收后开启正式模式；当前没有发布新版 APK，不要把准备包当成最终交付。
+- APK 来源 `1bead403e143c85becacc058008a7d7bc16f641a`，源码标签 `v0.3.8-cvm.1`。最终签名包 SHA-256 `8d7c425a3c952136c49c8accd37adcfc9a1b481a581512f8cfe80d6451a5718e`，66,186,175 字节；[下载页](https://baoxiaopai.github.io/susu-downloads/cvm/) / [Release](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.8-cvm.1)。旧 CVM 0.3.7 及旧 CloudBase 默认下载均保留。
+- 类型检查、168 项回归、Web/Android 导出、同提交 App/PG18 CI 通过；原生 Android 31 验收 `41657548962` 通过覆盖升级保留会话、两次远端加入自动刷新、完整任务流程、后台远程通知、点击打开对应投票、关闭注销；旧 CloudBase code 4 始终安装。签名后关键资源与已测 APK 逐字节相同。
+- 用户明确批准创建独立极光/华为应用、华为新 AppSecret 只给新极光、Master Secret 经 SSH 存 CVM root-only 配置，并允许新增独立验收宿舍。华为 WORK 分类须知也已确认。所有指定配置完成；新华为 AppID `100000001` / 极光通道启用，WORK 已审核通过，密钥无发送校验通过。本机临时秘密文件删除，秘密不进 Git/APK/CI。
+- 服务器 `/opt/susu-cvm/releases/cvm-push-e9130b9`，增量迁移台账执行，旧目录保留。再次私有备份后，正式通知 **enabled=true / mode=production / testRegistrationIds=0**；历史 held 过期不补发。API / daemon / 每日备份 timer active。旧 CloudBase 服务及调度不改。
+- 已实测为 AOSP 模拟器后台送达，**华为实体手机锁屏仍待实测**；荣耀/vivo 厂商通道未接通，受手机省电策略影响。强行停止后需重新打开，不承诺该状态下送达。当前 HTTPS 叶证书约 （证书到期日见部署配置） 到期，无自动续签；CVM 为一个月试用资源。
+- 原有无关未提交资料继续保留。下方为历史过程；“发送关闭”“只完成 SSH”“尚未最终交付”等旧状态均已被本节取代。
 
 ## 最新用户要求：独立手机测试，保留以前版本
 

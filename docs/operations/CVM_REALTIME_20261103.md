@@ -1,5 +1,21 @@
 # CVM 实时同步与通知升级
 
+## 最终验收与发送状态（优先于下方历史记录）
+
+0.3.8 / code 2 最终 APK 来源 `1bead403e143c85becacc058008a7d7bc16f641a`，构建 [41632785742](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41632785742)。类型检查、168 项回归、Web/Android 导出和同提交 App/PG18 CI 均通过。
+
+Android 31 AOSP 原生验收 [41657548962](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41657548962) 全部通过：旧 CVM code 1 覆盖升级至 code 2 保留会话；两次远端加入不刷新自动显示；完整排班、投票、完成与记录；后台实际收到远程系统通知，点击进入对应投票；关闭通知后设备注销，数据库 active=false。旧 CloudBase code 4 始终保持安装。先前失败发生在临时 CI 机器磁盘不足、App 未启动；清理 runner 不使用的 NDK/.NET 缓存后通过，未改最终 APK。
+
+本轮只操作用户明确授权的新合成宿舍 `CVMPhone41657548962R1`。真实 SDK 登记后，管理员本机工具只允许该确切设备进入测试白名单；CI 没有 SSH 或管理员凭据。服务端确认该宿舍 outbox 有 sent/provider message ID，关闭后测试设备 inactive。实际密钥已存 root-only 配置并验证，本机临时秘密文件删除。
+
+验收通过后再次私有备份，短暂停止 daemon，在事务内关闭发送、切 production、清空测试白名单、重新开启；历史 held 按函数规则过期，不补发。最终 **enabled=true / mode=production / testRegistrationIds=0**。API / push / 备份 timer active；短时可用内存约 1.38GB，Swap 2MB。旧 CloudBase 服务与调度不改。
+
+最终 APK 沿用原 CVM 签名，v2/ZIP 通过；Manifest、resources、JS bundle、公开 CA 与已测 APK 逐字节相同。SHA-256 `8d7c425a3c952136c49c8accd37adcfc9a1b481a581512f8cfe80d6451a5718e`，66,186,175 字节。正确新华为 AppID 已确认在 APK 中。详情见 [0.3.8 发布记录](VERSION_0.3.8_CVM.md)。
+
+实体华为手机锁屏与厂商离线送达尚未实测；荣耀/vivo 厂商通道受资质限制未接通。系统强行停止后需重新打开，不承诺该状态下送达。当前 IP HTTPS 叶证书约 （证书到期日见部署配置） 到期，无自动续签；CVM 为用户一个月试用资源。
+
+## 以下为实施过程历史，待办和阻塞以以上最终记录为准
+
 用户已反馈独立 CVM 包业务测试无异常，要求继续实时同步及通知。保持 `com.dorm.cleaner.cvmtest`，下一包 0.3.8 / code 2 使用原 CVM 签名覆盖 code 1；原 CloudBase 包、服务、推送应用和下载清单保留。
 
 ## 实现
