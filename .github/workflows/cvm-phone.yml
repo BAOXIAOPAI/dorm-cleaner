@@ -85,11 +85,13 @@ jobs:
         run: curl --fail --cacert config/cvm-test-ca.pem --connect-timeout 10 https://192.0.2.10/healthz
       - name: Install emulator image and start headless Android 31
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sudo chmod 666 /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-31;default;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'system-images;android-31;default;x86_64'
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cvm-test -k 'system-images;android-31;default;x86_64' --device pixel_2
           "$ANDROID_HOME/emulator/emulator" -avd cvm-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > /tmp/cvm-emulator.log 2>&1 &
-          adb wait-for-device
+          timeout 180 adb wait-for-device
           for attempt in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then exit 0; fi
             sleep 2
