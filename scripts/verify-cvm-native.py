@@ -31,6 +31,11 @@ def contains(text, timeout=30):
         nodes = tree()
         if any(text in n.get('text', '') or text in n.get('content-desc', '') for n in nodes):
             return nodes
+        # A real foreground reminder can cover the task that just changed state.
+        # Dismiss only this known successful notification, retaining other dialogs.
+        if any(n.get('text') == '轮到你打扫了' for n in nodes) and any(n.get('text') == '知道了' for n in nodes):
+            screenshot('foreground-cleaning-reminder')
+            tap('知道了')
         time.sleep(0.5)
     screenshot('failure')
     # A private test credential must never be dumped to CI logs.
