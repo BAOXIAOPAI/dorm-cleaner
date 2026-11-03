@@ -32,11 +32,18 @@ BEGIN
   PERFORM pg_temp.expect_denied('SELECT * FROM dorm_private.member_credentials');
   PERFORM pg_temp.expect_denied('SELECT * FROM cvm_auth.sessions');
   PERFORM pg_temp.expect_denied('SELECT public.maintain_notifications()');
+  PERFORM pg_temp.expect_denied(format('SELECT cvm_auth.authorize_realtime(%L,%L,%L)',repeat('a',64),identity#>>'{dorm,id}',identity#>>'{member,id}'));
   PERFORM pg_temp.expect_denied(format('INSERT INTO public.members(dorm_id,name,role) VALUES(%L,%L,%L)',identity#>>'{dorm,id}','fake','LEADER'));
+  RESET ROLE;
+  SET LOCAL ROLE susu_api;
+  PERFORM pg_temp.assert_true(cvm_auth.authorize_realtime(repeat('a',64),(identity#>>'{dorm,id}')::uuid,(identity#>>'{member,id}')::uuid),'bound realtime identity allowed');
+  PERFORM pg_temp.assert_true(NOT cvm_auth.authorize_realtime(repeat('b',64),(identity#>>'{dorm,id}')::uuid,(identity#>>'{member,id}')::uuid),'unknown realtime token denied');
+  PERFORM pg_temp.assert_true(NOT cvm_auth.authorize_realtime(repeat('a',64),gen_random_uuid(),(identity#>>'{member,id}')::uuid),'other realtime dorm denied');
   RESET ROLE;
   UPDATE cvm_auth.sessions SET expires_at=now()-interval '1 second' WHERE token_hash=repeat('a',64);
   SET LOCAL ROLE susu_api;
   PERFORM pg_temp.assert_true(cvm_auth.authenticate(repeat('a',64)) IS NULL,'expired token denied');
+  PERFORM pg_temp.assert_true(NOT cvm_auth.authorize_realtime(repeat('a',64),(identity#>>'{dorm,id}')::uuid,(identity#>>'{member,id}')::uuid),'expired realtime denied');
   PERFORM pg_temp.expect_denied(format('SELECT cvm_auth.renew_session(%L)',repeat('a',64)));
   SET LOCAL ROLE susu_worker;
   PERFORM pg_temp.expect_denied('SELECT cvm_auth.issue_session(repeat(''c'',64))');

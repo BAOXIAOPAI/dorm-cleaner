@@ -91,3 +91,15 @@ test('only the explicitly enabled local reverse proxy can supply an IP for limit
     assert.equal((await post('192.0.2.1')).status,429);
   }
 });
+
+const {createPump}=require('../backend/cvm/notification-daemon.cjs');
+test('event push dispatcher coalesces concurrent wakes and drains full batches without overlapping sends',async()=>{
+  let release,active=0,max=0,calls=0;
+  const p=createPump(async()=>{
+    max=Math.max(max,++active);calls++;
+    if(calls===1)await new Promise(resolve=>{release=resolve;});
+    active--;return {code:'BATCH_COMPLETED',claimed:calls===1?8:0};
+  });
+  const pending=p.wake();await new Promise(resolve=>setImmediate(resolve));await Promise.all([p.wake(),p.wake()]);release();await pending;
+  assert.equal(max,1);assert.equal(calls,2);p.stop();await p.wake();assert.equal(calls,2);
+});

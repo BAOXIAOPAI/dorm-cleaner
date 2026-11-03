@@ -1,0 +1,27 @@
+[Unit]
+Description=Susu CVM event-driven notification dispatcher
+After=postgresql.service network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=susu_worker
+Group=susu_worker
+WorkingDirectory=/opt/susu-cvm/current
+Environment=PGHOST=/var/run/postgresql PGDATABASE=susu_cvm_test PGUSER=susu_worker
+EnvironmentFile=-/etc/susu-cvm/push.env
+ExecStart=/usr/bin/node --max-old-space-size=96 notification-daemon.cjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=90
+MemoryMax=192M
+TasksMax=32
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

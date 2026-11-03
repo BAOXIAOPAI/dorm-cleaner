@@ -99,7 +99,7 @@ function createServer(pool, options = {}) {
       send(safe.status, { code: safe.code });
     }
   });
-  server.maxConnections = 32;
+  server.maxConnections = 64;
   server.keepAliveTimeout = 5000;
   return server;
 }
@@ -108,9 +108,14 @@ if (require.main === module) {
   const pool = new Pool({ max: 4, connectionTimeoutMillis: 3000, idleTimeoutMillis: 10000, application_name: 'susu-cvm-api' });
   pool.on('error', () => console.error('{"event":"pool_error"}'));
   const server = createServer(pool, { trustLocalProxy: true });
+  const {Client}=require('pg');
+  const {attachRealtime}=require('./realtime.cjs');
+  const {listenDatabase}=require('./listener.cjs');
+  const realtime=attachRealtime(server,pool,{trustLocalProxy:true});
+  const stopListener=listenDatabase(Client,['susu_dorm_events'],(_channel,payload)=>realtime.changed(payload),()=>realtime.disconnected(),{onReady:()=>realtime.disconnected()});
   // Intentionally no environment override that could expose plaintext PINs/tokens.
   server.listen(8787, '127.0.0.1', () => console.log('{"event":"listening","port":8787}'));
-  const stop = () => { server.close(async () => { await pool.end(); process.exit(0); }); };
+  const stop = () => { realtime.close();void stopListener();server.close(async () => { await pool.end(); process.exit(0); }); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
 module.exports = { createServer, publicError, hash };

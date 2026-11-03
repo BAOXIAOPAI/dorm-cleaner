@@ -57,7 +57,11 @@ INSERT INTO cvm_auth.schema_version VALUES('cvm-test-1');
 REVOKE ALL ON cvm_auth.schema_version FROM PUBLIC,anon,authenticated,susu_api,susu_worker;
 COMMIT;
 `;
-fs.writeFileSync(path.join(out, 'bootstrap.sql'), bootstrap);
+const incrementalDir = path.join(root, 'backend/cvm/migrations');
+const incremental = fs.readdirSync(incrementalDir).filter(f => /^\d+_[a-z_]+\.sql$/.test(f)).sort();
+fs.mkdirSync(path.join(out, 'migrations'), { recursive: true });
+for (const file of incremental) fs.copyFileSync(path.join(incrementalDir, file), path.join(out, 'migrations', file));
+fs.writeFileSync(path.join(out, 'bootstrap.sql'), bootstrap + incremental.map(f => read('backend/cvm/migrations/' + f)).join('\n'));
 // The existing 3-stage regression retains its historical upgrade order. It runs
 // in a second disposable DB, NOT the deployed database or auth-session FK schema.
 function inline(file) {
@@ -107,6 +111,7 @@ for (const file of fs.readdirSync(out).sort()) {
     contentHash.update(file); contentHash.update(fs.readFileSync(path.join(out, file)));
   }
 }
+for (const file of incremental) { contentHash.update(file); contentHash.update(fs.readFileSync(path.join(incrementalDir, file))); }
 fs.writeFileSync(path.join(out, 'BUILD.json'), JSON.stringify({
   sourceCommit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
   contentSha256: contentHash.digest('hex'), mode: 'isolated-cvm-test', schema: 'cvm-test-1',

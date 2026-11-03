@@ -53,6 +53,19 @@ server {
     proxy_connect_timeout 3s;
     proxy_read_timeout 15s;
   }
+  location = /v1/realtime {
+    limit_req zone=susu_cvm burst=20 nodelay;
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Host 192.0.2.10;
+    proxy_set_header X-Susu-Client-IP $remote_addr;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection upgrade;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 75s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
   location / { return 404; }
 }
 EOF

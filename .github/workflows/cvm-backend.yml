@@ -36,6 +36,7 @@ jobs:
       - run: pnpm --dir backend/cvm install --ignore-workspace --frozen-lockfile --ignore-scripts
       - run: node scripts/build-cvm.cjs
       - run: psql -X -v ON_ERROR_STOP=1 -f tests/cvm.integration.sql
+      - run: node dist/cvm/verify-events.cjs
       - name: Verify HTTP with the constrained API database role
         run: |
           psql -X -v ON_ERROR_STOP=1 -c "ALTER ROLE susu_api PASSWORD 'susu-ci-only'"
@@ -52,5 +53,6 @@ jobs:
           })().catch(()=>{process.exitCode=1;});
           NODE
           node dist/cvm/verify.cjs
+          node dist/cvm/verify-realtime.cjs
       - run: createdb susu_cvm_regression
       - run: psql -X -v ON_ERROR_STOP=1 -d susu_cvm_regression -f dist/cvm/business-regression.sql
