@@ -24,6 +24,12 @@
 
 ## 服务端实际部署及当前阻塞
 
+**后续用户已确认全部指定凭据步骤及新增独立验收宿舍，原审批阻塞已解除。** 还确认了华为分类申请须知。新 AppID `100000001`、项目 `100000000000000000`、包名 `com.dorm.cleaner.cvmtest`、原 CVM 公钥指纹已保存；极光华为通道启用，`WORK` 工作事项提醒于北京时间 19:48 提交后已审核通过。公开字段配置位于 `config/huawei-cvm.public.json`，官方无密钥文件下载未返回产物，采用此前 AGCP/HMS 验证过的最小公开配置格式。
+
+新服务端目录 `/opt/susu-cvm/releases/cvm-push-e9130b9`，迁移台账跳过已执行项，再次私有备份，旧目录保留。新极光 Master Secret 已经 SSH stdin 传入 root-only 安装工具，0600 保存并通过 JPush CID 无发送验证，daemon 重启；本机临时文件已删除。未将实际密钥写入 Git、APK 或构建日志。
+
+公网完整 HTTPS/WSS 验收已在本轮独立合成宿舍通过：同宿舍提示、跨宿舍拒绝、PIN 重新绑定和退出撤销；本轮从操作到提示 77ms。拟进行 Android 31 覆盖升级、双远端加入自动刷新、后台实际接收、点击进入指定投票及关闭注销验收。仅真实 SDK 登记后，管理员工具才允许该确切 CI 宿舍的设备进入测试白名单，CI 中没有 SSH / 管理员凭据。尚未开启正式发送或发布最终 APK。
+
 - 部署目录 `/opt/susu-cvm/releases/cvm-realtime-13adb51`，旧 `/opt/susu-cvm/releases/cvm-phone-e05497c` 保留。库的增量台账为 `20261103_realtime`，未重建用户库。
 - 升级前私有备份 `/var/backups/susu-cvm/pre-realtime-20261103T100106Z.dump`，已完整还原到指定可丢弃 `susu_cvm_restore_test`，还原库撤销 PUBLIC CONNECT；含 19 个宿舍 / 27 个成员。
 - API、push daemon、每日备份 timer 为 active，原 CVM 每分钟 timer 已停，CloudBase 调度未改。短时 API / push 内存各约 18MB，可用内存约 1.38GB，Swap 0。

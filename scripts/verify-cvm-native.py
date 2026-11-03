@@ -9,12 +9,31 @@ import subprocess
 import time
 import ssl
 import urllib.request
+import sys
 import xml.etree.ElementTree as ET
 
 PACKAGE = 'com.dorm.cleaner.cvmtest'
 OLD_PACKAGE = 'com.dorm.cleaner.cloudbaseverify'
 OUT = pathlib.Path('dist/cvm-apk/native-ui')
 OUT.mkdir(parents=True, exist_ok=True)
+VERIFY_PUSH = os.environ.get('CVM_VERIFY_PUSH') == '1'
+
+
+def handle_dialog(nodes):
+    texts = {n.get('text', '') for n in nodes}
+    action = None
+    if '开启后台通知' in texts and '同意并开启' in texts:
+        action = '同意并开启' if VERIFY_PUSH else '取消'
+    elif texts.intersection({'轮到你打扫了', '有新的清洁投票'}) and '知道了' in texts:
+        action = '知道了'
+    if not action:
+        return False
+    node = next(n for n in nodes if n.get('text') == action)
+    bounds = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
+    screenshot('known-notification-dialog')
+    adb('shell', 'input', 'tap', str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
+    time.sleep(0.5)
+    return True
 
 
 def adb(*args, binary=False):
@@ -31,13 +50,10 @@ def contains(text, timeout=30):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         nodes = tree()
+        if handle_dialog(nodes):
+            continue
         if any(text in n.get('text', '') or text in n.get('content-desc', '') for n in nodes):
             return nodes
-        # A real foreground reminder can cover the task that just changed state.
-        # Dismiss only this known successful notification, retaining other dialogs.
-        if any(n.get('text') == '轮到你打扫了' for n in nodes) and any(n.get('text') == '知道了' for n in nodes):
-            screenshot('foreground-cleaning-reminder')
-            tap('知道了')
         time.sleep(0.5)
     screenshot('failure')
     # A private test credential must never be dumped to CI logs.
@@ -45,8 +61,10 @@ def contains(text, timeout=30):
 
 
 def tap(text, last=False, scroll=False, prefix=False):
-    for attempt in range(5 if scroll else 1):
+    for attempt in range(6 if scroll else 3):
         nodes = tree()
+        if handle_dialog(nodes):
+            continue
         matches = [n for n in nodes if n.get('text') == text or n.get('content-desc') == text
                    or prefix and n.get('content-desc', '').startswith(text)]
         if matches:
@@ -76,22 +94,22 @@ def start():
     adb('shell', 'am', 'start', '-n', PACKAGE+'/.MainActivity')
 
 
+def request(path, body, token=None):
+    headers = {'Content-Type': 'application/json'}
+    if token:
+        headers['Authorization'] = 'Bearer '+token
+    req = urllib.request.Request('https://192.0.2.10'+path, data=json.dumps(body).encode(), headers=headers)
+    context = ssl.create_default_context(cafile='config/cvm-test-ca.pem')
+    with urllib.request.urlopen(req, context=context, timeout=15) as response:
+        return json.load(response)
+
+
 def verify_realtime_members():
     # Read only the invitation of the synthetic room just created by this test.
     tap('我的寝室')
     nodes = contains('寝室邀请码')
     codes = [n.get('text') for n in nodes if re.fullmatch(r'[A-Z0-9]{6}', n.get('text', ''))]
     assert len(codes) == 1
-    context = ssl.create_default_context(cafile='config/cvm-test-ca.pem')
-
-    def request(path, body, token=None):
-        headers = {'Content-Type': 'application/json'}
-        if token:
-            headers['Authorization'] = 'Bearer '+token
-        req = urllib.request.Request('https://192.0.2.10'+path, data=json.dumps(body).encode(), headers=headers)
-        with urllib.request.urlopen(req, context=context, timeout=15) as response:
-            return json.load(response)
-
     before = time.monotonic()
     for number in [1, 2]:
         token = request('/v1/session', {})['token']
@@ -106,6 +124,56 @@ def verify_realtime_members():
     assert time.monotonic()-before < 30
     screenshot('realtime-two-remote-joins')
     tap('关闭弹窗')
+    return codes[0]
+
+
+def verify_background_push(code, name):
+    tap('消息', prefix=True)
+    nodes = contains('寝室消息')
+    if any(n.get('text') == '开启系统通知' for n in nodes):
+        tap('开启系统通知')
+    contains('设备已登记', 100)
+    screenshot('push-device-registered')
+    tap('关闭弹窗')
+    # The local operator enables only this exact CI fixture's registered device.
+    # No SSH key or administrative credential is placed in GitHub Actions.
+    time.sleep(20)
+    peer = request('/v1/session', {})['token']
+    try:
+        identity = request('/v1/rpc/join_or_create_dorm', {
+            'p_dorm_name': '', 'p_dorm_code': code, 'p_member_name': 'RealtimePeer1',
+            'p_pin': '5839', 'p_is_creating': False,
+        }, peer)
+        scope = {'p_dorm_id': identity['dorm']['id'], 'p_member_id': identity['member']['id']}
+        details = request('/v1/rpc/sync_dorm', scope, peer)['details']
+        task = next(t for t in details['tasks'] if t['title'] == 'NativeFloor')
+        assert task['status'] == 'CLEAN'
+        adb('shell', 'input', 'keyevent', '3')
+        time.sleep(2)
+        request('/v1/rpc/create_cleaning_poll', {
+            'p_dorm_id': identity['dorm']['id'], 'p_task_id': task['id'],
+            'p_actor_id': identity['member']['id'], 'p_reason': 'Native background push acceptance',
+        }, peer)
+        adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+        contains('有新的清洁投票', 100)
+        screenshot('background-remote-notification')
+        # Kill the background activity after receipt, then verify the existing
+        # notification opens the correct poll. This does not claim delivery to a force-stopped app.
+        adb('shell', 'am', 'kill', PACKAGE)
+        tap('有新的清洁投票，打开查看最新状态。')
+        contains('NativeFloor的清洁投票', 45)
+        contains('赞成', 30)
+        screenshot('push-opened-poll')
+        tap('关闭弹窗')
+        contains(name)
+        tap('消息', prefix=True)
+        contains('寝室消息')
+        tap('关闭系统通知')
+        contains('系统通知已关闭', 30)
+        screenshot('push-disabled-and-unregistered')
+        tap('关闭弹窗')
+    finally:
+        request('/v1/session/logout', {}, peer)
 
 
 def main():
@@ -114,21 +182,31 @@ def main():
     assert 'versionCode=4 ' in old_before
     assert PACKAGE in adb('shell', 'pm', 'list', 'packages', PACKAGE)
     start()
-    contains('CVM 独立测试', 60)
-    screenshot('01-independent-login')
-    tap('创建宿舍')
-    name = 'CVMPhone'+str(int(time.time()))
-    fill('宿舍名称', name)
-    fill('你的昵称', 'PhoneTest')
-    fill('设置 PIN', '5839')
-    tap('创建宿舍', last=True, scroll=True)
-    contains('清洁任务', 40)
-    contains(name, 40)
+    upgrade = '--verify-upgrade' in sys.argv
+    if upgrade:
+        name = json.loads((OUT/'UPGRADE.json').read_text())['name']
+        contains(name, 60)
+        screenshot('upgraded-with-session-preserved')
+    else:
+        contains('CVM 独立测试', 60)
+        screenshot('01-independent-login')
+        tap('创建宿舍')
+        name = 'CVMPhone'+os.environ.get('GITHUB_RUN_ID', str(int(time.time())))+'R'+os.environ.get('GITHUB_RUN_ATTEMPT', '1')
+        fill('宿舍名称', name)
+        fill('你的昵称', 'PhoneTest')
+        fill('设置 PIN', '5839')
+        tap('创建宿舍', last=True, scroll=True)
+        contains('清洁任务', 40)
+        contains(name, 40)
     screenshot('02-https-created-dorm')
+    if '--seed-upgrade' in sys.argv:
+        (OUT/'UPGRADE.json').write_text(json.dumps({'name': name})+'\n')
+        return
     metadata = json.loads(pathlib.Path('dist/cvm-apk/BUILD.json').read_text())
+    assert 'versionCode='+str(metadata['versionCode'])+' ' in adb('shell', 'dumpsys', 'package', PACKAGE)
     realtime = metadata['versionCode'] >= 2
     if realtime:
-        verify_realtime_members()
+        code = verify_realtime_members()
     tap('排班')
     contains('新建任务')
     tap('新建任务')
@@ -155,12 +233,16 @@ def main():
     start()
     contains(name, 40)
     screenshot('05-restored-session')
+    if VERIFY_PUSH:
+        assert realtime, 'Push acceptance requires the new CVM client'
+        verify_background_push(code, name)
     old_after = adb('shell', 'dumpsys', 'package', OLD_PACKAGE)
     assert 'versionCode=4 ' in old_after
     assert 'com.dorm.cleaner.cloudbaseverify' in adb('shell', 'pm', 'path', OLD_PACKAGE)
     (OUT/'RESULT.json').write_text(json.dumps({
         'ok': True, 'package': PACKAGE, 'coexistsWith': OLD_PACKAGE,
-        'oldVersionCode': 4, 'realtimeVerified': realtime, 'checks': ['isolated install', 'HTTPS create dorm', 'manual task participants', 'leader poll', 'complete cleaning', 'cleaning records', 'force-stop restore'] + (['two remote joins without refresh'] if realtime else []),
+        'oldVersionCode': 4, 'realtimeVerified': realtime, 'upgradeVerified': upgrade, 'backgroundPushVerified': VERIFY_PUSH,
+        'checks': ['isolated install', 'HTTPS create dorm', 'manual task participants', 'leader poll', 'complete cleaning', 'cleaning records', 'force-stop restore'] + (['two remote joins without refresh'] if realtime else []) + (['background remote notification', 'notification opens poll', 'disable unregisters device'] if VERIFY_PUSH else []),
         'realDeviceDeliveryTested': False,
     }, ensure_ascii=False, indent=2)+'\n')
     print('Native UI acceptance passed; old package versionCode=4 preserved.')
