@@ -1,0 +1,56 @@
+name: Check CVM isolated backend
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: susu_cvm_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: susu_cvm_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir backend/cvm install --ignore-workspace --frozen-lockfile --ignore-scripts
+      - run: node scripts/build-cvm.cjs
+      - run: psql -X -v ON_ERROR_STOP=1 -f tests/cvm.integration.sql
+      - name: Verify HTTP with the constrained API database role
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -c "ALTER ROLE susu_api PASSWORD 'susu-ci-only'"
+          PGUSER=susu_api PGPASSWORD=susu-ci-only node dist/cvm/server.cjs > /tmp/cvm-api.log 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid"' EXIT
+          node <<'NODE'
+          (async()=>{
+            for(let i=0;i<50;i++) {
+              try {const r=await fetch('http://127.0.0.1:8787/healthz');if(r.ok)return;} catch {}
+              await new Promise(resolve=>setTimeout(resolve,100));
+            }
+            throw Error('API not ready');
+          })().catch(()=>{process.exitCode=1;});
+          NODE
+          node dist/cvm/verify.cjs
+      - run: createdb susu_cvm_regression
+      - run: psql -X -v ON_ERROR_STOP=1 -d susu_cvm_regression -f dist/cvm/business-regression.sql

@@ -15,10 +15,20 @@ function deliveryState(value: unknown): State {
 // credentials, SQL or device IDs are accepted. The only optional action is a
 // credential preflight that allocates a CID without claiming or sending jobs.
 export function createNotificationWorker(env: (key: string) => string | undefined, fetcher: typeof fetch = fetch, suppliedRpc?: Rpc) {
+  return createWorker(env, fetcher, suppliedRpc, true);
+}
+
+// Native CVM entry point: the caller supplies a local PostgreSQL transaction RPC.
+// The CloudBase entry point above retains its environment/key guard unchanged.
+export function createDirectNotificationWorker(env: (key: string) => string | undefined, rpc: Rpc, fetcher: typeof fetch = fetch) {
+  return createWorker(env, fetcher, rpc, false);
+}
+
+function createWorker(env: (key: string) => string | undefined, fetcher: typeof fetch, suppliedRpc: Rpc | undefined, cloudbase: boolean) {
   return async (action: 'dispatch' | 'validate-provider' = 'dispatch') => {
     const envId = env('CLOUDBASE_ENV_ID') || '';
     const apiKey = env('CLOUDBASE_APIKEY') || '';
-    if (envId !== 'susu-example-project' || !apiKey) return { code: 'SERVER_NOT_CONFIGURED' };
+    if (cloudbase && (envId !== 'susu-example-project' || !apiKey)) return { code: 'SERVER_NOT_CONFIGURED' };
     const appKey = env('JPUSH_APP_KEY') || '', masterSecret = env('JPUSH_MASTER_SECRET') || '';
     const providerConfigured = /^[a-f0-9]{24}$/i.test(appKey) && /^[a-f0-9]{24,64}$/i.test(masterSecret);
     if (action === 'validate-provider') {

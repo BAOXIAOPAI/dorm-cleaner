@@ -1,0 +1,21 @@
+[Unit]
+Description=Susu isolated CVM notification maintenance
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=susu_worker
+Group=susu_worker
+WorkingDirectory=/opt/susu-cvm/current
+Environment=PGHOST=/var/run/postgresql PGDATABASE=susu_cvm_test PGUSER=susu_worker
+ExecStart=/usr/bin/node --max-old-space-size=96 notification-runner.cjs
+TimeoutStartSec=90
+MemoryMax=192M
+TasksMax=32
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

@@ -1,0 +1,18 @@
+[Unit]
+Description=Susu CVM private test database backup
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+WorkingDirectory=/opt/susu-cvm/current
+ExecStart=/bin/sh backup-test.sh
+ReadWritePaths=/var/backups/susu-cvm
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

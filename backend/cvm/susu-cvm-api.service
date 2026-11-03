@@ -1,0 +1,26 @@
+[Unit]
+Description=Susu isolated CVM test API (loopback)
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=susu_api
+Group=susu_api
+WorkingDirectory=/opt/susu-cvm/current
+Environment=PGHOST=/var/run/postgresql PGDATABASE=susu_cvm_test PGUSER=susu_api
+ExecStart=/usr/bin/node --max-old-space-size=128 server.cjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+MemoryMax=256M
+TasksMax=32
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
