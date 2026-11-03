@@ -1,0 +1,69 @@
+name: Verify existing CVM APK natively
+on:
+  push:
+    branches: [codex/cvm-standalone-test]
+    paths: ['.github/workflows/cvm-native.yml', 'scripts/verify-cvm-native.py']
+  workflow_dispatch:
+    inputs:
+      apk_run:
+        description: Existing standalone CVM build run
+        default: '41584179883'
+        required: true
+      apk_commit:
+        description: Exact source commit recorded in the APK artifact
+        default: e05497c12c2a992e5e42787a9c424dbefa44b57f
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APK_RUN: ${{ inputs.apk_run || '41584179883' }}
+      APK_COMMIT: ${{ inputs.apk_commit || 'e05497c12c2a992e5e42787a9c424dbefa44b57f' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - name: Download and verify the immutable existing APK
+        run: |
+          gh run download "$APK_RUN" --repo BAOXIAOPAI/dorm-cleaner --name susu-cvm-phone-apk --dir dist/cvm-apk
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto');
+          const b=JSON.parse(fs.readFileSync('dist/cvm-apk/BUILD.json'));
+          if(b.commit!==process.env.APK_COMMIT||b.package!=='com.dorm.cleaner.cvmtest'||b.versionCode!==1||b.mode!=='standalone-cvm-test')throw Error('Unexpected artifact');
+          if(crypto.createHash('sha256').update(fs.readFileSync('dist/cvm-apk/susu-0.3.7-cvm-test.apk')).digest('hex')!==b.sha256)throw Error('Artifact changed');
+          NODE
+      - name: Install AOSP emulator using the runner's existing Android SDK license
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-31;default;x86_64'
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cvm-test -k 'system-images;android-31;default;x86_64' --device pixel_2
+          "$ANDROID_HOME/emulator/emulator" -avd cvm-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > /tmp/cvm-emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then exit 0; fi
+            sleep 2
+          done
+          tail -40 /tmp/cvm-emulator.log
+          exit 1
+      - name: Install original and CVM apps side by side, then exercise the native UI
+        run: |
+          curl --fail --location -o /tmp/susu-old-cloudbase.apk https://github.com/BAOXIAOPAI/susu-downloads/releases/download/v0.3.7-cloudbase.1/susu-0.3.7-cloudbase.apk
+          adb install /tmp/susu-old-cloudbase.apk
+          adb install dist/cvm-apk/susu-0.3.7-cvm-test.apk
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          python3 scripts/verify-cvm-native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: susu-cvm-native-ui
+          path: dist/cvm-apk/native-ui/
+          if-no-files-found: ignore

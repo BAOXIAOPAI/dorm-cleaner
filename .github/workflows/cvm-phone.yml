@@ -2,6 +2,7 @@ name: Build standalone CVM phone test
 on:
   push:
     branches: [codex/cvm-standalone-test]
+    paths: ['App.tsx', 'app.config.js', 'app.json', 'src/**', 'plugins/**', 'assets/**', 'package.json', 'pnpm-lock.yaml', 'config/cvm-test-ca.pem']
   workflow_dispatch:
 permissions:
   contents: read
@@ -85,8 +86,8 @@ jobs:
       - name: Install emulator image and start headless Android 31
         run: |
           sudo chmod 666 /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-31;google_apis;x86_64'
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cvm-test -k 'system-images;android-31;google_apis;x86_64' --device pixel_2
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-31;default;x86_64'
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cvm-test -k 'system-images;android-31;default;x86_64' --device pixel_2
           "$ANDROID_HOME/emulator/emulator" -avd cvm-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > /tmp/cvm-emulator.log 2>&1 &
           adb wait-for-device
           for attempt in $(seq 1 120); do
