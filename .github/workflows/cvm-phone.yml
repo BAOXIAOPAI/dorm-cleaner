@@ -1,0 +1,112 @@
+name: Build standalone CVM phone test
+on:
+  push:
+    branches: [codex/cvm-standalone-test]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cvm-phone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CI: '1'
+      EXPO_OFFLINE: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_CVM_TEST: '1'
+      EXPO_PUBLIC_CVM_API_URL: https://192.0.2.10
+      EXPO_PUBLIC_CLOUDBASE_VERIFY: '0'
+      EXPO_PUBLIC_CLOUDBASE_BUSINESS: '0'
+      EXPO_PUBLIC_CLOUDBASE_ENV_ID: ''
+      EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY: ''
+      EXPO_PUBLIC_SUPABASE_URL: ''
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ''
+      EXPO_PUBLIC_JPUSH_APP_KEY: ''
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: node scripts/fetch-android-template.cjs
+      - run: pnpm exec expo prebuild --platform android --no-install --template ./dist/build-cache/expo-template-52.0.79.tgz
+      - name: Verify independent package, scoped CA and plaintext prohibition
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const gradle=fs.readFileSync('android/app/build.gradle','utf8');
+          const manifest=fs.readFileSync('android/app/src/main/AndroidManifest.xml','utf8');
+          if(!/applicationId\s+['"]com\.dorm\.cleaner\.cvmtest['"]/.test(gradle))throw Error('Refuse to overwrite old package');
+          if(!manifest.includes('android:networkSecurityConfig="@xml/susu_cvm_network_security"') || !manifest.includes('android:usesCleartextTraffic="false"'))throw Error('Missing scoped TLS policy');
+          if(fs.readFileSync('android/app/src/main/res/raw/susu_cvm_ca.pem','utf8')!==fs.readFileSync('config/cvm-test-ca.pem','utf8'))throw Error('Unexpected CA');
+          NODE
+      - name: Install native toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;26.1.10909125' 'cmake;3.22.1'
+      - name: Build standalone test APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Record and verify binary
+        run: |
+          mkdir -p dist/cvm-apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/cvm-apk/susu-0.3.7-cvm-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/cvm-apk/susu-0.3.7-cvm-test.apk > dist/cvm-apk/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/cvm-apk/susu-0.3.7-cvm-test.apk > dist/cvm-apk/PACKAGE.txt
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" dist/cvm-apk/
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto');
+          const root='dist/cvm-apk',file='susu-0.3.7-cvm-test.apk';
+          const meta=fs.readFileSync(root+'/PACKAGE.txt','utf8');
+          for(const value of ["name='com.dorm.cleaner.cvmtest'","versionCode='1'",'苏宿 CVM 测试','launchable-activity:'])if(!meta.includes(value))throw Error('Wrong test APK identity');
+          const sha256=crypto.createHash('sha256').update(fs.readFileSync(root+'/'+file)).digest('hex');
+          fs.writeFileSync(root+'/SHA256SUMS',sha256+'  '+file+'\n');
+          fs.writeFileSync(root+'/BUILD.json',JSON.stringify({commit:process.env.GITHUB_SHA,package:'com.dorm.cleaner.cvmtest',versionName:'0.3.7',versionCode:1,mode:'standalone-cvm-test',sha256},null,2)+'\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: susu-cvm-phone-apk
+          path: dist/cvm-apk/
+          retention-days: 14
+      - name: Verify HTTPS from the independent runner
+        run: curl --fail --cacert config/cvm-test-ca.pem --connect-timeout 10 https://192.0.2.10/healthz
+      - name: Install emulator image and start headless Android 31
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-31;google_apis;x86_64'
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cvm-test -k 'system-images;android-31;google_apis;x86_64' --device pixel_2
+          "$ANDROID_HOME/emulator/emulator" -avd cvm-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > /tmp/cvm-emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Install both apps and verify real native TLS and UI
+        run: |
+          curl --fail --location -o /tmp/susu-old-cloudbase.apk https://github.com/BAOXIAOPAI/susu-downloads/releases/download/v0.3.7-cloudbase.1/susu-0.3.7-cloudbase.apk
+          adb install /tmp/susu-old-cloudbase.apk
+          adb install dist/cvm-apk/susu-0.3.7-cvm-test.apk
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          python3 scripts/verify-cvm-native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: susu-cvm-native-ui
+          path: dist/cvm-apk/native-ui/
+          if-no-files-found: ignore

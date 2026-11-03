@@ -7,7 +7,7 @@ import { markMessageRead, readMessage, readMessages } from '../api/notificationC
 import { isMessageId, MemberMessage, messageArrival } from '../utils/messageCore';
 import { bindDiagnosticRecorder } from '../utils/diagnostics';
 import { APP_CONFIG } from '../config';
-import { getCloudBaseProvider } from '../api/cloudbaseClient';
+import { getBusinessProvider } from '../api/businessClient';
 interface NotificationState {
   items: MemberMessage[]; unread: number; loading: boolean; error: boolean; banner: MemberMessage | null;
   refresh: () => Promise<void>; markRead: (message: MemberMessage) => Promise<void>;
@@ -28,7 +28,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     if (!dormId || !memberId || isMockMode) { requestRef.current = async () => {}; return; }
     const record = bindDiagnosticRecorder();
     let active = true, initial = true, seen: string[] = [], storageReady = false, storageWritable = true, running = false, queued = false;
-    const key = `@susu_message_seen_v1:${APP_CONFIG.CLOUDBASE_BUSINESS ? `cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}:` : ''}${dormId}:${memberId}`;
+    const key = `@susu_message_seen_v1:${APP_CONFIG.CVM_TEST ? 'cvm-test:' : APP_CONFIG.CLOUDBASE_BUSINESS ? `cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}:` : ''}${dormId}:${memberId}`;
     const valid = () => active && identity.current.generation === generation;
     const refresh = async (snapshotOnly = false, force = false) => {
       if (!valid()) return;
@@ -53,15 +53,15 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       finally { running = false; if (valid()) { setLoading(false); if (queued) { queued = false; void refresh(false, true); } } }
     };
     requestRef.current = () => refresh(false, true);
-    const c = APP_CONFIG.CLOUDBASE_BUSINESS ? null : getSupabaseClient();
+    const c = (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) ? null : getSupabaseClient();
     const subscription = c?.channel(`messages-${memberId}-${generation}`).on('postgres_changes', {
       event: '*', schema: 'public', table: 'member_notifications', filter: `member_id=eq.${memberId}`,
     }, () => { void refresh(); }).subscribe(status => { if (status === 'SUBSCRIBED') void refresh(); });
     // CloudBase messages arrive in the dorm's single sync response. Its timer
     // and foreground listener own the network request; do not create a second poller.
-    const merged = APP_CONFIG.CLOUDBASE_BUSINESS ? getCloudBaseProvider().subscribeToChanges(dormId, () => { void refresh(true); }) : undefined;
-    const foreground = APP_CONFIG.CLOUDBASE_BUSINESS ? undefined : AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
-    const timer = APP_CONFIG.CLOUDBASE_BUSINESS ? undefined : setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 30000);
+    const merged = (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) ? getBusinessProvider().subscribeToChanges(dormId, () => { void refresh(true); }) : undefined;
+    const foreground = (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) ? undefined : AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    const timer = (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) ? undefined : setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 30000);
     void refresh();
     return () => { active = false; if (timer) clearInterval(timer); foreground?.remove(); merged?.(); if (subscription) void c?.removeChannel(subscription); };
   }, [currentDorm?.id, currentMember?.id, isMockMode]);

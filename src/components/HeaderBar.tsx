@@ -62,7 +62,7 @@ export const HeaderBar: React.FC<{ navigation?: React.ReactNode; onOpenTask: (ta
     <Sheet visible={panel === 'rules'} title="简单的清洁约定" onClose={() => setPanel(null)}>
       {[
         ['发现脏了，就投一票', '发起人自动赞成。发起时室友人数的一半向上取整，即本轮门槛；舍长发起或赞成可直接通过。'],
-        ['一轮结束，再往后轮', APP_CONFIG.CLOUDBASE_BUSINESS || isMockMode ? '每项任务由舍长选择参与人。舍长可随时调整排班，第一位立即当班；仅当班人或舍长可确认完成，之后按新顺序轮换。已完成记录不变。' : '投票中与待打扫时冻结当班人和轮值。仅当班人或舍长可确认完成；记录归实际当班人，之后轮到下一位。'],
+        ['一轮结束，再往后轮', (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) || isMockMode ? '每项任务由舍长选择参与人。舍长可随时调整排班，第一位立即当班；仅当班人或舍长可确认完成，之后按新顺序轮换。已完成记录不变。' : '投票中与待打扫时冻结当班人和轮值。仅当班人或舍长可确认完成；记录归实际当班人，之后轮到下一位。'],
         ['大家有时间考虑', '投票可改选，24 小时未通过则结束。新加入的室友从下一轮参与，未通过或过期不推进排班。'],
       ].map(([title, copy]) => <View key={title} style={{ marginVertical: 12 }}><Text style={{ fontSize: 15, marginBottom: 8 }}>{title}</Text><Text style={ui.meta}>{copy}</Text></View>)}
       <Text style={[ui.meta, { marginTop: 16 }]}>云端寝室的投票、结果和完成动态保存在消息中。系统通知需使用配置了推送通道的安卓安装包，并在消息页开启。</Text>

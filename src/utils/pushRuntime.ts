@@ -9,7 +9,7 @@ import { isPushUuid, parsePushEvent, PushBindingQueue, PushEvent, PushIdentity, 
 
 export const PUSH_ACTION_CHANNEL = 'susu_actions';
 export const PUSH_RESULT_CHANNEL = 'susu_results';
-const INSTALLATION_KEY = `@susu_push_installation_v1${APP_CONFIG.CLOUDBASE_BUSINESS ? `:cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}` : ''}`;
+const INSTALLATION_KEY = `@susu_push_installation_v1${APP_CONFIG.CVM_TEST ? ':cvm-test' : APP_CONFIG.CLOUDBASE_BUSINESS ? `:cloudbase:${APP_CONFIG.CLOUDBASE_ENV_ID}` : ''}`;
 const CONSENT_KEY = '@susu_push_consent_v1';
 export type PushStatus = 'unconfigured' | 'unsupported' | 'consent_required' | 'permission_denied' | 'registering' | 'ready' | 'error' | 'stopped';
 type NativePush = {
@@ -33,7 +33,7 @@ let sdk: { push: NativePush; core: NativeCore } | null = null;
 let installation: Promise<string> | null = null;
 let detach: (() => void) | null = null;
 
-export function isRemotePushConfigured(): boolean { return /^[a-f0-9]{24}$/i.test(appKey); }
+export function isRemotePushConfigured(): boolean { return !APP_CONFIG.CVM_TEST && /^[a-f0-9]{24}$/i.test(appKey); }
 export const getRemotePushStatus = (): PushStatus => status;
 function setStatus(next: PushStatus) {
   status = next;
@@ -77,10 +77,10 @@ function onNotification(value: unknown) {
   for (const callback of eventListeners) callback(parsed);
 }
 async function rpc(name: string, args: Record<string, unknown>) {
-  if (APP_CONFIG.CLOUDBASE_BUSINESS) {
-    const { getCloudBaseProvider } = await import('../api/cloudbaseClient');
+  if ((APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST)) {
+    const { getBusinessProvider } = await import('../api/businessClient');
     if (name !== 'register_push_installation' && name !== 'unregister_push_installation') throw new Error('PUSH_CLOUD_UNAVAILABLE');
-    return getCloudBaseProvider().callAuxiliary(name, args);
+    return getBusinessProvider().callAuxiliary(name, args);
   }
   const client = getSupabaseClient();
   if (!client) throw new Error('PUSH_CLOUD_UNAVAILABLE');

@@ -1,5 +1,6 @@
 const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
+const { isIP } = require('node:net');
 const { clientRpc, rpcQuery, transaction } = require('./rpc.cjs');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -51,7 +52,10 @@ function createServer(pool, options = {}) {
       res.end(JSON.stringify(value));
     };
     try {
-      limit(`ip:${req.socket.remoteAddress}`, options.requestsPerMinute || 300, 60000);
+      const forwarded = req.headers['x-susu-client-ip'];
+      const ip = options.trustLocalProxy && req.socket.remoteAddress === '127.0.0.1'
+        && typeof forwarded === 'string' && isIP(forwarded) ? forwarded : req.socket.remoteAddress;
+      limit(`ip:${ip}`, options.requestsPerMinute || 300, 60000);
       if (req.method === 'GET' && req.url === '/healthz') {
         await pool.query('SELECT 1'); send(200, { ok: true }); return;
       }
@@ -59,7 +63,7 @@ function createServer(pool, options = {}) {
       const body = await jsonBody(req);
       if (req.url === '/v1/session') {
         if (Object.keys(body).length) throw fail(400, 'INVALID_ARGS');
-        limit(`auth:${req.socket.remoteAddress}`, options.sessionsPerHour || 20, 3600000);
+        limit(`auth:${ip}`, options.sessionsPerHour || 20, 3600000);
         const token = randomBytes(32).toString('base64url');
         const result = await pool.query('SELECT cvm_auth.issue_session($1) AS session', [hash(token)]);
         send(201, { token, expiresAt: result.rows[0].session.expiresAt }); return;
@@ -103,7 +107,7 @@ if (require.main === module) {
   const { Pool } = require('pg');
   const pool = new Pool({ max: 4, connectionTimeoutMillis: 3000, idleTimeoutMillis: 10000, application_name: 'susu-cvm-api' });
   pool.on('error', () => console.error('{"event":"pool_error"}'));
-  const server = createServer(pool);
+  const server = createServer(pool, { trustLocalProxy: true });
   // Intentionally no environment override that could expose plaintext PINs/tokens.
   server.listen(8787, '127.0.0.1', () => console.log('{"event":"listening","port":8787}'));
   const stop = () => { server.close(async () => { await pool.end(); process.exit(0); }); };

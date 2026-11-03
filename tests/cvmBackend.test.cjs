@@ -78,3 +78,16 @@ test('CVM direct notification runner maintains without CloudBase keys or provide
   assert.equal(result.code,'DELIVERY_DISABLED');
   assert.deepEqual(calls,['maintain_notifications','get_notification_delivery_state']);
 });
+
+test('only the explicitly enabled local reverse proxy can supply an IP for limits', async t => {
+  for (const trustLocalProxy of [false,true]) {
+    const pool={query:async()=>({rows:[{session:{expiresAt:'later'}}]})};
+    const server=createServer(pool,{sessionsPerHour:1,trustLocalProxy});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+    const url=`http://127.0.0.1:${server.address().port}/v1/session`;
+    const post=ip=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Susu-Client-IP':ip,'X-Forwarded-For':'192.0.2.100'},body:'{}'});
+    assert.equal((await post('192.0.2.1')).status,201);
+    assert.equal((await post('192.0.2.2')).status,trustLocalProxy?201:429);
+    assert.equal((await post('192.0.2.1')).status,429);
+  }
+});

@@ -176,7 +176,7 @@ export const DormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!dormId || !memberId) return;
     const unsubscribe = provider.subscribeToChanges?.(dormId, () => { void synchronize(); });
     const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') void synchronize(); });
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void synchronize(); }, APP_CONFIG.CLOUDBASE_BUSINESS ? 60000 : 30000);
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void synchronize(); }, (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) ? 60000 : 30000);
     return () => { unsubscribe?.(); foreground.remove(); clearInterval(timer); };
   }, [provider, dormId, memberId, synchronize]);
 

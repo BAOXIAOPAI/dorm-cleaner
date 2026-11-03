@@ -6,7 +6,7 @@ export interface SavedSession {
   memberId: string;
   mode: 'mock' | 'cloud';
 }
-const sessionKey = () => APP_CONFIG.CLOUDBASE_BUSINESS
+const sessionKey = () => APP_CONFIG.CVM_TEST ? '@susu_cvm_test:v1:https://192.0.2.10:member' : APP_CONFIG.CLOUDBASE_BUSINESS
   ? `@susu_cloudbase_business:v1:${APP_CONFIG.CLOUDBASE_ENV_ID}:member` : APP_CONFIG.STORAGE_KEYS.AUTH_SESSION;
 
 export const StorageService = {

@@ -1,6 +1,6 @@
 import type { IDataProvider } from './dataProvider';
 import type { DormGroup, Member, Task, Poll, CleaningLog } from '../types';
-import { CloudBaseHttpClient, CloudBaseHttpError } from './cloudbaseHttpCore';
+import { CloudBaseHttpError } from './cloudbaseHttpCore';
 import { ScopedSync, SyncScopeChangedError } from './scopedSync';
 import { parseMessage, isMessageId, MemberMessage } from '../utils/messageCore';
 
@@ -8,6 +8,12 @@ type Identity = { dorm: DormGroup; member: Member };
 type Details = { dorm: DormGroup; members: Member[]; tasks: Task[]; logs: CleaningLog[] };
 type Messages = { items: MemberMessage[]; unread: number };
 type Snapshot = { details: Details; notifications: Messages };
+interface BusinessRpcClient {
+  ensureSession(): Promise<unknown>;
+  recoverSession(): Promise<unknown>;
+  logout(): Promise<void>;
+  rpc(name: string, args: Record<string, unknown>, options?: { readOnly?: boolean }): Promise<unknown>;
+}
 const object = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 function identityOf(raw: unknown): Identity {
   const v = object(raw); const dorm = object(v?.dorm); const member = object(v?.member);
@@ -46,7 +52,7 @@ export class CloudBaseDataProvider implements IDataProvider {
   private generation = 0;
   private transitioning = false;
   private readonly sync: ScopedSync<Snapshot>;
-  constructor(private readonly client: CloudBaseHttpClient) {
+  constructor(private readonly client: BusinessRpcClient) {
     this.sync = new ScopedSync(async scope => {
       const identity = this.requireIdentity();
       if (scope !== this.scope(identity)) throw new SyncScopeChangedError();

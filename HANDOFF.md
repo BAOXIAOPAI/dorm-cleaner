@@ -1,5 +1,11 @@
 # 苏宿：新会话交接（2026-11-03）
 
+## 最新用户要求：独立手机测试，保留以前版本
+
+用户明确要求 CVM 单独测试，不覆盖以前版本。因此后续 CVM 测试包必须使用 **`苏宿 CVM 测试` / `com.dorm.cleaner.cvmtest`**，与 `com.dorm.cleaner.cloudbaseverify` 并存；这条要求优先于下文“同包名升级”的旧迁移计划。
+
+手机接入已实现，公网 HTTPS 和客户端完整业务链路通过，原生构建与验收进行中。新进度见 [独立手机测试记录](docs/operations/CVM_PHONE_TEST_20261103.md)。旧 APK、CloudBase、数据和下载清单均保留。
+
 ## 最新：CVM 精简测试后端已部署
 
 **继续工作先读 [CVM 精简后端实测](docs/operations/CVM_BACKEND_20261103.md)及 [构建/运行说明](backend/cvm/README.md)。本节优先于下面“只完成 SSH”的历史记录。**

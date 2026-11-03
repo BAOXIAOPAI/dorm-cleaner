@@ -128,6 +128,7 @@ export const JoinDormScreen: React.FC = () => {
               {creating ? '建立清洁轮值，让室友一起分担。' : '输入邀请码和昵称，新室友加入，老室友登录。'}
             </Text>
             {APP_CONFIG.CLOUDBASE_BUSINESS && <Text style={styles.hint}>云端业务内测 · 请创建测试寝室。旧 App 的寝室和打扫记录尚未导入。</Text>}
+            {APP_CONFIG.CVM_TEST && <Text style={styles.hint}>CVM 独立测试 · 请创建新的测试寝室。与“苏宿云端体验”分别安装、分别保存记录。</Text>}
 
             {Boolean(error) && <View style={styles.startupError}>
               <Text style={styles.startupErrorText} accessibilityLiveRegion="polite">{error}</Text>

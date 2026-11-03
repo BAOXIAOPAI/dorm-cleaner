@@ -3,6 +3,8 @@
 // ==============================================================================
 
 export const APP_CONFIG = {
+  CVM_TEST: process.env.EXPO_PUBLIC_CVM_TEST === '1',
+  CVM_API_URL: process.env.EXPO_PUBLIC_CVM_API_URL || '',
   // Isolated migration acceptance build; never selects a business data provider.
   CLOUDBASE_VERIFY: process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY === '1',
   CLOUDBASE_BUSINESS: process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS === '1',

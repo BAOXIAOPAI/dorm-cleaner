@@ -33,7 +33,7 @@ export const ManageScreen: React.FC<{ initialCreate?: boolean }> = ({ initialCre
   const titleInput = useRef<TextInput>(null);
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   const editingTask = tasks.find((task) => task.id === editingId);
-  const flexible = APP_CONFIG.CLOUDBASE_BUSINESS || isMockMode;
+  const flexible = (APP_CONFIG.CLOUDBASE_BUSINESS || APP_CONFIG.CVM_TEST) || isMockMode;
   const canSaveOrder = Boolean(isLeader && editingTask && (flexible || editingTask.status === 'CLEAN'));
   const dirtyOrder = order.join('|') !== initialOrder.join('|');
 

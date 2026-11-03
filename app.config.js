@@ -2,12 +2,17 @@ module.exports = ({ config }) => {
   const preview = process.env.DORM_ANDROID_PREVIEW === '1';
   const cloudbaseVerify = process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY === '1';
   const cloudbaseBusiness = process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS === '1';
+  const cvmTest = process.env.EXPO_PUBLIC_CVM_TEST === '1';
+  if (cvmTest && (preview || cloudbaseVerify || cloudbaseBusiness || process.env.EXPO_PUBLIC_SUPABASE_URL
+    || process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_JPUSH_APP_KEY)) throw new Error('CVM test build must have isolated backend and no existing push credentials');
+  if (cvmTest && process.env.EXPO_PUBLIC_CVM_API_URL !== 'https://192.0.2.10') throw new Error('Unexpected CVM test endpoint');
   const huaweiFile = process.env.JPUSH_HUAWEI_AGCONNECT_FILE ||
     (preview && process.env.EXPO_PUBLIC_JPUSH_APP_KEY ? './config/huawei-push.public.json' : '');
   return {
     ...config,
     plugins: [
       ...(config.plugins || []),
+      ...(cvmTest ? ['./plugins/withCvmTestTls'] : []),
       ['./plugins/withJPush', {
         appKey: process.env.EXPO_PUBLIC_JPUSH_APP_KEY || '',
         channel: process.env.EXPO_PUBLIC_JPUSH_CHANNEL || 'susu-preview',
@@ -19,11 +24,13 @@ module.exports = ({ config }) => {
     ...(preview ? { name: '苏宿' } : {}),
     ...(cloudbaseVerify ? { name: '苏宿连接验证' } : {}),
     ...(cloudbaseBusiness ? { name: '苏宿云端体验' } : {}),
+    ...(cvmTest ? { name: '苏宿 CVM 测试', slug: 'susu-cvm-test', version: '0.3.7' } : {}),
     android: {
       ...config.android,
       ...(preview ? { package: 'com.dorm.cleaner.preview' } : {}),
       ...(cloudbaseVerify ? { package: 'com.dorm.cleaner.cloudbaseverify', versionCode: 1 } : {}),
       ...(cloudbaseBusiness ? { package: 'com.dorm.cleaner.cloudbaseverify', versionCode: 4 } : {}),
+      ...(cvmTest ? { package: 'com.dorm.cleaner.cvmtest', versionCode: 1 } : {}),
       softwareKeyboardLayoutMode: 'resize',
     },
   };

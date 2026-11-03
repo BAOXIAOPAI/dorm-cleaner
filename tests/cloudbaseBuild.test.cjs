@@ -7,6 +7,7 @@ test('CloudBase verification installs separately while the normal preview packag
   const before = { ...process.env };
   const base = { name: '苏宿', android: { package: 'com.dorm.cleaner', versionCode: 9 }, plugins: [] };
   try {
+    delete process.env.EXPO_PUBLIC_CVM_TEST;
     process.env.DORM_ANDROID_PREVIEW = '1';
     delete process.env.EXPO_PUBLIC_CLOUDBASE_VERIFY;
     delete process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS;
