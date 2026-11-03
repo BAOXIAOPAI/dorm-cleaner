@@ -33,7 +33,7 @@ let sdk: { push: NativePush; core: NativeCore } | null = null;
 let installation: Promise<string> | null = null;
 let detach: (() => void) | null = null;
 
-export function isRemotePushConfigured(): boolean { return !APP_CONFIG.CVM_TEST && /^[a-f0-9]{24}$/i.test(appKey); }
+export function isRemotePushConfigured(): boolean { return /^[a-f0-9]{24}$/i.test(appKey); }
 export const getRemotePushStatus = (): PushStatus => status;
 function setStatus(next: PushStatus) {
   status = next;

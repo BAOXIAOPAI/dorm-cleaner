@@ -7,6 +7,8 @@ import pathlib
 import re
 import subprocess
 import time
+import ssl
+import urllib.request
 import xml.etree.ElementTree as ET
 
 PACKAGE = 'com.dorm.cleaner.cvmtest'
@@ -74,6 +76,38 @@ def start():
     adb('shell', 'am', 'start', '-n', PACKAGE+'/.MainActivity')
 
 
+def verify_realtime_members():
+    # Read only the invitation of the synthetic room just created by this test.
+    tap('我的寝室')
+    nodes = contains('寝室邀请码')
+    codes = [n.get('text') for n in nodes if re.fullmatch(r'[A-Z0-9]{6}', n.get('text', ''))]
+    assert len(codes) == 1
+    context = ssl.create_default_context(cafile='config/cvm-test-ca.pem')
+
+    def request(path, body, token=None):
+        headers = {'Content-Type': 'application/json'}
+        if token:
+            headers['Authorization'] = 'Bearer '+token
+        req = urllib.request.Request('https://192.0.2.10'+path, data=json.dumps(body).encode(), headers=headers)
+        with urllib.request.urlopen(req, context=context, timeout=15) as response:
+            return json.load(response)
+
+    before = time.monotonic()
+    for number in [1, 2]:
+        token = request('/v1/session', {})['token']
+        request('/v1/rpc/join_or_create_dorm', {
+            'p_dorm_name': '', 'p_dorm_code': codes[0], 'p_member_name': 'RealtimePeer'+str(number),
+            'p_pin': '5839', 'p_is_creating': False,
+        }, token)
+        # Two separate remote changes under 30s rule out the 60s fallback poll.
+        # Do not pull to refresh, navigate or background/foreground the app.
+        contains(str(number+1)+' 位室友', 12)
+        request('/v1/session/logout', {}, token)
+    assert time.monotonic()-before < 30
+    screenshot('realtime-two-remote-joins')
+    tap('关闭弹窗')
+
+
 def main():
     # Both identities must remain installed throughout the test.
     old_before = adb('shell', 'dumpsys', 'package', OLD_PACKAGE)
@@ -91,6 +125,10 @@ def main():
     contains('清洁任务', 40)
     contains(name, 40)
     screenshot('02-https-created-dorm')
+    metadata = json.loads(pathlib.Path('dist/cvm-apk/BUILD.json').read_text())
+    realtime = metadata['versionCode'] >= 2
+    if realtime:
+        verify_realtime_members()
     tap('排班')
     contains('新建任务')
     tap('新建任务')
@@ -122,7 +160,7 @@ def main():
     assert 'com.dorm.cleaner.cloudbaseverify' in adb('shell', 'pm', 'path', OLD_PACKAGE)
     (OUT/'RESULT.json').write_text(json.dumps({
         'ok': True, 'package': PACKAGE, 'coexistsWith': OLD_PACKAGE,
-        'oldVersionCode': 4, 'checks': ['isolated install', 'HTTPS create dorm', 'manual task participants', 'leader poll', 'complete cleaning', 'cleaning records', 'force-stop restore'],
+        'oldVersionCode': 4, 'realtimeVerified': realtime, 'checks': ['isolated install', 'HTTPS create dorm', 'manual task participants', 'leader poll', 'complete cleaning', 'cleaning records', 'force-stop restore'] + (['two remote joins without refresh'] if realtime else []),
         'realDeviceDeliveryTested': False,
     }, ensure_ascii=False, indent=2)+'\n')
     print('Native UI acceptance passed; old package versionCode=4 preserved.')

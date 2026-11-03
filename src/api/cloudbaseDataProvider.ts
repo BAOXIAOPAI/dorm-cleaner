@@ -13,6 +13,7 @@ interface BusinessRpcClient {
   recoverSession(): Promise<unknown>;
   logout(): Promise<void>;
   rpc(name: string, args: Record<string, unknown>, options?: { readOnly?: boolean }): Promise<unknown>;
+  subscribe?(identity: { dormId: string; memberId: string }, changed: () => void): () => void;
 }
 const object = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 function identityOf(raw: unknown): Identity {
@@ -51,6 +52,8 @@ export class CloudBaseDataProvider implements IDataProvider {
   private identity: Identity | null = null;
   private generation = 0;
   private transitioning = false;
+  private stopRealtime?: () => void;
+  private readonly realtimeListeners = new Set<() => void>();
   private readonly sync: ScopedSync<Snapshot>;
   constructor(private readonly client: BusinessRpcClient) {
     this.sync = new ScopedSync(async scope => {
@@ -69,8 +72,19 @@ export class CloudBaseDataProvider implements IDataProvider {
     return this.identity;
   }
   private activate(identity: Identity | null): void {
+    this.stopRealtime?.(); this.stopRealtime = undefined;
     this.identity = identity; this.generation++;
     this.sync.activate(identity ? this.scope(identity) : null);
+    this.startRealtime();
+  }
+  private startRealtime(): void {
+    const identity = this.identity, generation = this.generation;
+    if (!identity || this.transitioning || this.stopRealtime || !this.client.subscribe) return;
+    this.stopRealtime = this.client.subscribe({ dormId: identity.dorm.id, memberId: identity.member.id }, () => {
+      if (this.transitioning || generation !== this.generation) return;
+      this.sync.invalidate();
+      for (const listener of this.realtimeListeners) listener();
+    });
   }
   private async rpc(name: string, args: Record<string, unknown>, readOnly = false): Promise<unknown> {
     const generation = this.generation;
@@ -95,6 +109,7 @@ export class CloudBaseDataProvider implements IDataProvider {
   }
   async joinOrCreateDorm(params: Parameters<IDataProvider['joinOrCreateDorm']>[0]): Promise<Identity> {
     if (this.transitioning) throw new SyncScopeChangedError();
+    this.stopRealtime?.(); this.stopRealtime = undefined;
     this.transitioning = true; this.generation++; this.sync.activate(null);
     try {
       await this.explicitSession();
@@ -104,7 +119,7 @@ export class CloudBaseDataProvider implements IDataProvider {
       }));
       this.activate(identity); return identity;
     } catch (error) { this.sync.activate(this.identity ? this.scope(this.identity) : null); throw error; }
-    finally { this.transitioning = false; }
+    finally { this.transitioning = false; this.startRealtime(); }
   }
   async restoreSession(saved: { dormId: string; memberId: string }): Promise<Identity | null> {
     const raw = await this.rpc('restore_member_session', { p_dorm_id: saved.dormId, p_member_id: saved.memberId }, true);
@@ -123,7 +138,14 @@ export class CloudBaseDataProvider implements IDataProvider {
     try { return (await this.sync.read(this.scope(identity), options?.force)).details; }
     catch (error) { throw failure(error, 'sync_dorm'); }
   }
-  subscribeToChanges(_dormId: string, onChange: () => void): () => void { return this.sync.subscribe(onChange); }
+  subscribeToChanges(dormId: string, onChange: () => void): () => void {
+    const scoped = () => { if (!this.transitioning && this.identity?.dorm.id === dormId) onChange(); };
+    this.realtimeListeners.add(scoped);
+    const detach = this.sync.subscribe(scoped);
+    // Reconcile even if the connection became ready before the screen subscribed.
+    if (this.client.subscribe) void Promise.resolve().then(() => { if (this.realtimeListeners.has(scoped)) scoped(); });
+    return () => { this.realtimeListeners.delete(scoped); detach(); };
+  }
   async readMessages(dormId: string, memberId: string, options?: { snapshotOnly?: boolean; force?: boolean }): Promise<Messages> {
     const identity = this.requireIdentity();
     if (identity.dorm.id !== dormId || identity.member.id !== memberId) throw new SyncScopeChangedError();

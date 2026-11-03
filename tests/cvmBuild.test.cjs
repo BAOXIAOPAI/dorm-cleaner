@@ -8,12 +8,16 @@ test('CVM APK installs as a third independent package and refuses old provider/p
     process.env.EXPO_PUBLIC_CVM_TEST='1';process.env.EXPO_PUBLIC_CVM_API_URL='https://192.0.2.10';
     const base={name:'苏宿',android:{package:'com.dorm.cleaner',versionCode:10},plugins:[]};
     const config=configure({config:base});
-    assert.equal(config.android.package,'com.dorm.cleaner.cvmtest');assert.equal(config.android.versionCode,1);
+    assert.equal(config.android.package,'com.dorm.cleaner.cvmtest');assert.equal(config.android.versionCode,2);assert.equal(config.version,'0.3.8');
     assert.equal(config.name,'苏宿 CVM 测试');assert.ok(config.plugins.includes('./plugins/withCvmTestTls'));
     assert.equal(base.android.package,'com.dorm.cleaner');
     for(const name of ['EXPO_PUBLIC_CLOUDBASE_BUSINESS','EXPO_PUBLIC_CLOUDBASE_VERIFY','DORM_ANDROID_PREVIEW','EXPO_PUBLIC_SUPABASE_URL','EXPO_PUBLIC_JPUSH_APP_KEY']) {
       process.env[name]='1';assert.throws(()=>configure({config:base}),/isolated/);delete process.env[name];
     }
+    process.env.EXPO_PUBLIC_JPUSH_APP_KEY=require('../config/cvm-push.public.json').appKey;
+    assert.equal(configure({config:base}).android.package,'com.dorm.cleaner.cvmtest');
+    process.env.EXPO_PUBLIC_JPUSH_APP_KEY=require('../config/cloudbase-push.public.json').appKey;
+    assert.throws(()=>configure({config:base}),/isolated/);delete process.env.EXPO_PUBLIC_JPUSH_APP_KEY;
     delete process.env.EXPO_PUBLIC_CVM_TEST;
     process.env.EXPO_PUBLIC_CLOUDBASE_BUSINESS='1';
     const old=configure({config:base});assert.equal(old.android.package,'com.dorm.cleaner.cloudbaseverify');assert.equal(old.android.versionCode,4);

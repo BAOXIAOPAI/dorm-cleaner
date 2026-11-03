@@ -2,6 +2,8 @@
 
 这是已部署的独立测试后端。**原 APK 仍连接 CloudBase，独立 CVM 手机测试包已发布，Android 31 原生验收通过。** 最新进度见 [独立手机测试](../../docs/operations/CVM_PHONE_TEST_20261103.md)，第一阶段实测见 [CVM 验证记录](../../docs/operations/CVM_BACKEND_20261103.md)。不含真实数据导入或厂商密钥。
 
+实时升级见 [实时同步与通知](../../docs/operations/CVM_REALTIME_20261103.md)：现有库按台账执行增量迁移并先私有备份；WSS 使用独立 PG LISTEN 连接，验证 token / 当前成员 / 宿舍后只发送变更提示。`susu-cvm-push.service` 取代 CVM 每分钟通知 timer，事件唤醒 + 15 秒恢复检查，旧 CloudBase 单元不改。当前还没有推送密钥，发送关闭。
+
 ## 组成和权限
 
 - Ubuntu 原生 PostgreSQL 18 + Node 22.22.1，API 连接池上限 4；App 本机开发继续使用 Node 24.18 / pnpm 11.5.1。

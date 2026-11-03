@@ -1,4 +1,5 @@
 export const DOWNLOAD_PAGE_URL = 'https://baoxiaopai.github.io/susu-downloads';
+export const CVM_DOWNLOAD_PAGE_URL = `${DOWNLOAD_PAGE_URL}/cvm/`;
 export const RELEASE_MANIFEST_URL = `${DOWNLOAD_PAGE_URL}/latest.json`;
 
 export interface AndroidRelease {
@@ -8,7 +9,7 @@ export interface AndroidRelease {
 }
 
 // Treat remote metadata as untrusted. Only the dedicated release repository may supply APKs.
-const previewPackages = ['com.dorm.cleaner.preview', 'com.dorm.cleaner.cloudbaseverify'];
+const previewPackages = ['com.dorm.cleaner.preview', 'com.dorm.cleaner.cloudbaseverify', 'com.dorm.cleaner.cvmtest'];
 export function parseAndroidRelease(value: unknown, expectedPackage = 'com.dorm.cleaner.preview'): AndroidRelease {
   const r = value as Partial<AndroidRelease> | null;
   if (!r || r.schemaVersion !== 1 || r.channel !== 'android-preview'
@@ -38,7 +39,8 @@ export async function fetchAndroidRelease(packageName = 'com.dorm.cleaner.previe
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const manifest = packageName === 'com.dorm.cleaner.cloudbaseverify' ? `${DOWNLOAD_PAGE_URL}/cloudbase/latest.json` : RELEASE_MANIFEST_URL;
+    const manifest = packageName === 'com.dorm.cleaner.cvmtest' ? `${CVM_DOWNLOAD_PAGE_URL}latest.json`
+      : packageName === 'com.dorm.cleaner.cloudbaseverify' ? `${DOWNLOAD_PAGE_URL}/cloudbase/latest.json` : RELEASE_MANIFEST_URL;
     const response = await fetch(manifest, { signal: controller.signal, headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('暂时无法检查更新，请稍后重试');
     return parseAndroidRelease(await response.json(), packageName);

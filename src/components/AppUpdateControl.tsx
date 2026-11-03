@@ -3,7 +3,7 @@ import { Linking, Platform, View } from 'react-native';
 import Constants from 'expo-constants';
 import { Button, Sheet, Text, ui } from '../ui';
 import { useFeedback } from './FeedbackProvider';
-import { AndroidRelease, canUpgrade, DOWNLOAD_PAGE_URL, fetchAndroidRelease } from '../utils/appUpdates';
+import { AndroidRelease, canUpgrade, DOWNLOAD_PAGE_URL, CVM_DOWNLOAD_PAGE_URL, fetchAndroidRelease } from '../utils/appUpdates';
 import { appRuntime } from '../utils/appRuntime';
 import { APP_CONFIG } from '../config';
 
@@ -21,7 +21,7 @@ export function AppUpdateControl() {
   };
   const available = Platform.OS === 'android' && release && canUpgrade(release, installed);
   const openDownload = async () => {
-    try { await Linking.openURL(APP_CONFIG.CVM_TEST ? 'https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.7-cvm-test.1' : DOWNLOAD_PAGE_URL); }
+    try { await Linking.openURL(APP_CONFIG.CVM_TEST ? CVM_DOWNLOAD_PAGE_URL : DOWNLOAD_PAGE_URL); }
     catch { notify('未能打开下载页', '请检查网络后重试'); }
   };
   const check = async () => {
@@ -36,7 +36,7 @@ export function AppUpdateControl() {
     <Sheet visible={visible} title="苏宿" onClose={() => setVisible(false)}>
       <Text style={ui.meta}>当前版本 {version}{Platform.OS === 'web' ? ' · 网页预览' : ''}</Text>
       <View style={{ gap: 12, marginTop: 22 }}>
-        {Platform.OS === 'android' && !APP_CONFIG.CVM_TEST && <Button label={busy ? '正在检查…' : '检查更新'} variant="secondary" loading={busy} onPress={check} />}
+        {Platform.OS === 'android' && <Button label={busy ? '正在检查…' : '检查更新'} variant="secondary" loading={busy} onPress={check} />}
         {Boolean(error) && <Text accessibilityRole="alert" style={ui.meta}>{error}</Text>}
         {release && <View style={{ gap: 8 }}>
           <Text>{release.revoked ? '下载版本暂已撤回' : available ? `新版本 ${release.versionName} 可下载` : installed.packageName !== release.packageName ? '下载页提供独立体验包，无法覆盖当前包' : release.minSdk > installed.sdk ? '新版本暂不支持当前系统' : `当前无需升级 · 下载版 ${release.versionName}`}</Text>

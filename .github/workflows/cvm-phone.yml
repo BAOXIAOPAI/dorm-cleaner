@@ -2,8 +2,13 @@ name: Build standalone CVM phone test
 on:
   push:
     branches: [codex/cvm-standalone-test]
-    paths: ['App.tsx', 'app.config.js', 'app.json', 'src/**', 'plugins/**', 'assets/**', 'package.json', 'pnpm-lock.yaml', 'config/cvm-test-ca.pem']
+    paths: ['App.tsx', 'app.config.js', 'app.json', 'src/**', 'plugins/**', 'assets/**', 'package.json', 'pnpm-lock.yaml', 'config/cvm-test-ca.pem', 'config/cvm-push.public.json', 'config/huawei-cvm.public.json']
   workflow_dispatch:
+    inputs:
+      native_acceptance:
+        description: Run synthetic native acceptance on the live CVM (requires explicit authorization)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -26,7 +31,8 @@ jobs:
       EXPO_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY: ''
       EXPO_PUBLIC_SUPABASE_URL: ''
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ''
-      EXPO_PUBLIC_JPUSH_APP_KEY: ''
+      EXPO_PUBLIC_JPUSH_APP_KEY: c1c1c1c1c1c1c1c1c1c1c1c1
+      EXPO_PUBLIC_JPUSH_CHANNEL: susu-cvm
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
     steps:
       - uses: actions/checkout@v4
@@ -63,18 +69,18 @@ jobs:
       - name: Record and verify binary
         run: |
           mkdir -p dist/cvm-apk
-          cp android/app/build/outputs/apk/release/app-release.apk dist/cvm-apk/susu-0.3.7-cvm-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/cvm-apk/susu-0.3.7-cvm-test.apk > dist/cvm-apk/SIGNATURE.txt
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/cvm-apk/susu-0.3.7-cvm-test.apk > dist/cvm-apk/PACKAGE.txt
+          cp android/app/build/outputs/apk/release/app-release.apk dist/cvm-apk/susu-0.3.8-cvm-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/cvm-apk/susu-0.3.8-cvm-test.apk > dist/cvm-apk/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/cvm-apk/susu-0.3.8-cvm-test.apk > dist/cvm-apk/PACKAGE.txt
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" dist/cvm-apk/
           node <<'NODE'
           const fs=require('node:fs'),crypto=require('node:crypto');
-          const root='dist/cvm-apk',file='susu-0.3.7-cvm-test.apk';
+          const root='dist/cvm-apk',file='susu-0.3.8-cvm-test.apk';
           const meta=fs.readFileSync(root+'/PACKAGE.txt','utf8');
-          for(const value of ["name='com.dorm.cleaner.cvmtest'","versionCode='1'",'苏宿 CVM 测试','launchable-activity:'])if(!meta.includes(value))throw Error('Wrong test APK identity');
+          for(const value of ["name='com.dorm.cleaner.cvmtest'","versionCode='2'",'苏宿 CVM 测试','launchable-activity:'])if(!meta.includes(value))throw Error('Wrong test APK identity');
           const sha256=crypto.createHash('sha256').update(fs.readFileSync(root+'/'+file)).digest('hex');
           fs.writeFileSync(root+'/SHA256SUMS',sha256+'  '+file+'\n');
-          fs.writeFileSync(root+'/BUILD.json',JSON.stringify({commit:process.env.GITHUB_SHA,package:'com.dorm.cleaner.cvmtest',versionName:'0.3.7',versionCode:1,mode:'standalone-cvm-test',sha256},null,2)+'\n');
+          fs.writeFileSync(root+'/BUILD.json',JSON.stringify({commit:process.env.GITHUB_SHA,package:'com.dorm.cleaner.cvmtest',versionName:'0.3.8',versionCode:2,mode:'standalone-cvm-test',sha256},null,2)+'\n');
           NODE
       - uses: actions/upload-artifact@v4
         with:
@@ -84,11 +90,13 @@ jobs:
       - name: Verify HTTPS from the independent runner
         run: curl --fail --cacert config/cvm-test-ca.pem --connect-timeout 10 https://192.0.2.10/healthz
       - name: Enable KVM for native acceptance
+        if: inputs.native_acceptance == true
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Verify native Android 31 UI and separate installation
+        if: inputs.native_acceptance == true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 31
@@ -101,11 +109,11 @@ jobs:
           script: |
             curl --fail --location -o /tmp/susu-old-cloudbase.apk https://github.com/BAOXIAOPAI/susu-downloads/releases/download/v0.3.7-cloudbase.1/susu-0.3.7-cloudbase.apk
             adb install /tmp/susu-old-cloudbase.apk
-            adb install dist/cvm-apk/susu-0.3.7-cvm-test.apk
+            adb install dist/cvm-apk/susu-0.3.8-cvm-test.apk
             adb shell input keyevent 82
             python3 scripts/verify-cvm-native.py
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.native_acceptance == true
         with:
           name: susu-cvm-native-ui
           path: dist/cvm-apk/native-ui/

@@ -25,12 +25,12 @@ test('update requests select the matching manifest and reject unknown packages b
   const previous=global.fetch, urls=[];
   global.fetch=async url=>{
     urls.push(url);
-    return new Response(JSON.stringify(url.includes('/cloudbase/')?{...release,packageName:'com.dorm.cleaner.cloudbaseverify'}:release));
+    return new Response(JSON.stringify(url.includes('/cvm/')?{...release,packageName:'com.dorm.cleaner.cvmtest'}:url.includes('/cloudbase/')?{...release,packageName:'com.dorm.cleaner.cloudbaseverify'}:release));
   };
   try {
-    await fetchAndroidRelease(); await fetchAndroidRelease('com.dorm.cleaner.cloudbaseverify');
-    assert.deepEqual(urls,['https://baoxiaopai.github.io/susu-downloads/latest.json','https://baoxiaopai.github.io/susu-downloads/cloudbase/latest.json']);
+    await fetchAndroidRelease(); await fetchAndroidRelease('com.dorm.cleaner.cloudbaseverify');await fetchAndroidRelease('com.dorm.cleaner.cvmtest');
+    assert.deepEqual(urls,['https://baoxiaopai.github.io/susu-downloads/latest.json','https://baoxiaopai.github.io/susu-downloads/cloudbase/latest.json','https://baoxiaopai.github.io/susu-downloads/cvm/latest.json']);
     await assert.rejects(fetchAndroidRelease('com.other.app'));
-    assert.equal(urls.length,2);
+    assert.equal(urls.length,3);
   } finally {global.fetch=previous;}
 });

@@ -109,7 +109,7 @@ export function NotificationCenter({ onOpenTask }: Props) {
     <Sheet visible={visible} title="寝室消息" onClose={() => setVisible(false)}>
       {!isMockMode && <View style={s.push}>
         {APP_CONFIG.CLOUDBASE_BUSINESS && <Text style={[ui.meta, { marginBottom: 8 }]}>开启系统通知后，可在后台接收投票、当班与完成提醒。服务端每 15 分钟处理一次，横幅和锁屏展示由手机系统设置控制。</Text>}
-        {APP_CONFIG.CVM_TEST && <Text style={[ui.meta, { marginBottom: 8 }]}>CVM 测试版在打开 App 后同步寝室消息。本版未开启锁屏推送。</Text>}
+        {APP_CONFIG.CVM_TEST && <Text style={[ui.meta, { marginBottom: 8 }]}>打开 App 时实时同步寝室消息；开启系统通知后，后台提醒由服务器发送。通知栏和锁屏展示取决于手机系统设置。</Text>}
         <Text style={ui.meta}>{statusText[pushStatus]}</Text>
         {Platform.OS === 'android' && !['unconfigured', 'unsupported'].includes(pushStatus) && <View style={s.actions}>
           {pushStatus === 'permission_denied' && <Button label="系统设置" variant="text" onPress={() => { void Linking.openSettings(); }} />}

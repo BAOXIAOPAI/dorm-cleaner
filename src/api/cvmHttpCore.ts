@@ -1,4 +1,5 @@
 import { CloudBaseHttpError } from './cloudbaseHttpCore';
+import type { RealtimeIdentity } from './cvmRealtime';
 
 interface Session { token: string; expiresAt: number }
 interface State { version: 1; session: Session | null }
@@ -6,6 +7,7 @@ interface Options {
   baseUrl: string;
   storage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> };
   fetch: typeof fetch; now?: () => number; timeoutMs?: number;
+  realtime?: (identity: RealtimeIdentity, changed: () => void, session: () => Promise<Session>) => () => void;
 }
 const object = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 const valid = (v: unknown): v is Session => {
@@ -101,6 +103,9 @@ export class CvmHttpClient {
     const next = { token: token || s?.token, expiresAt: typeof s?.expiresAt === 'string' ? Date.parse(s.expiresAt) : 0 };
     if (!valid(next) || next.expiresAt <= this.now()) throw new CloudBaseHttpError('INVALID_RESPONSE', 'auth');
     return next;
+  }
+  subscribe(identity: RealtimeIdentity, changed: () => void): () => void {
+    return this.options.realtime?.(identity, changed, () => this.ensureSession()) ?? (() => {});
   }
   async ensureSession(): Promise<Session> {
     const generation = this.generation;

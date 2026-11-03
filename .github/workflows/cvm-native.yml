@@ -1,8 +1,5 @@
 name: Verify existing CVM APK natively
 on:
-  push:
-    branches: [codex/cvm-standalone-test]
-    paths: ['.github/workflows/cvm-native.yml', 'scripts/verify-cvm-native.py']
   workflow_dispatch:
     inputs:
       apk_run:
@@ -12,6 +9,10 @@ on:
       apk_commit:
         description: Exact source commit recorded in the APK artifact
         default: e05497c12c2a992e5e42787a9c424dbefa44b57f
+        required: true
+      apk_code:
+        description: Expected standalone CVM versionCode
+        default: '1'
         required: true
 permissions:
   contents: read
@@ -24,6 +25,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       APK_RUN: ${{ inputs.apk_run || '41584179883' }}
       APK_COMMIT: ${{ inputs.apk_commit || 'e05497c12c2a992e5e42787a9c424dbefa44b57f' }}
+      APK_CODE: ${{ inputs.apk_code || '1' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,8 +37,11 @@ jobs:
           node <<'NODE'
           const fs=require('node:fs'),crypto=require('node:crypto');
           const b=JSON.parse(fs.readFileSync('dist/cvm-apk/BUILD.json'));
-          if(b.commit!==process.env.APK_COMMIT||b.package!=='com.dorm.cleaner.cvmtest'||b.versionCode!==1||b.mode!=='standalone-cvm-test')throw Error('Unexpected artifact');
-          if(crypto.createHash('sha256').update(fs.readFileSync('dist/cvm-apk/susu-0.3.7-cvm-test.apk')).digest('hex')!==b.sha256)throw Error('Artifact changed');
+          if(b.commit!==process.env.APK_COMMIT||b.package!=='com.dorm.cleaner.cvmtest'||b.versionCode!==Number(process.env.APK_CODE)||b.mode!=='standalone-cvm-test')throw Error('Unexpected artifact');
+          if(!/^\d+\.\d+\.\d+$/.test(b.versionName))throw Error('Unexpected version');
+          const file='dist/cvm-apk/susu-'+b.versionName+'-cvm-test.apk';
+          if(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')!==b.sha256)throw Error('Artifact changed');
+          fs.copyFileSync(file,'dist/cvm-apk/susu-cvm-verified.apk');
           NODE
       - name: Enable KVM for the emulator
         run: |
@@ -56,7 +61,7 @@ jobs:
           script: |
             curl --fail --location -o /tmp/susu-old-cloudbase.apk https://github.com/BAOXIAOPAI/susu-downloads/releases/download/v0.3.7-cloudbase.1/susu-0.3.7-cloudbase.apk
             adb install /tmp/susu-old-cloudbase.apk
-            adb install dist/cvm-apk/susu-0.3.7-cvm-test.apk
+            adb install dist/cvm-apk/susu-cvm-verified.apk
             adb shell input keyevent 82
             python3 scripts/verify-cvm-native.py
       - uses: actions/upload-artifact@v4

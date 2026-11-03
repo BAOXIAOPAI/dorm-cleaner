@@ -20,6 +20,16 @@
 
 ## 尚待完成
 
-现有用户库备份和增量部署、公网 WSS、原生 Android 双远端操作自动刷新、0.3.8 固定签名打包与发布，以及独立新应用的华为配置和服务端推送凭据验证。发送当前仍关闭；未验收手机锁屏送达，不能标记为通知最终交付。
+原生 Android 双远端操作自动刷新、0.3.8 固定签名打包与发布，以及独立新应用的华为配置和服务端推送凭据验证。发送当前仍关闭；未验收手机锁屏送达，不能标记为通知最终交付。
+
+## 服务端实际部署及当前阻塞
+
+- 部署目录 `/opt/susu-cvm/releases/cvm-realtime-13adb51`，旧 `/opt/susu-cvm/releases/cvm-phone-e05497c` 保留。库的增量台账为 `20261103_realtime`，未重建用户库。
+- 升级前私有备份 `/var/backups/susu-cvm/pre-realtime-20261103T100106Z.dump`，已完整还原到指定可丢弃 `susu_cvm_restore_test`，还原库撤销 PUBLIC CONNECT；含 19 个宿舍 / 27 个成员。
+- API、push daemon、每日备份 timer 为 active，原 CVM 每分钟 timer 已停，CloudBase 调度未改。短时 API / push 内存各约 18MB，可用内存约 1.38GB，Swap 0。
+- [App 检查 41615627620](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41615627620)及 [PG18 41615627636](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41615627636)全部通过。公网 WSS 严格校验证书、Upgrade 与无效 token 拒绝通过，此只读检查不创建会话或记录。
+- 安装过程健康探测先于进程 ready，命令首次 exit 7；实际服务正常。`0747298` 增加有限就绪重试，待后续 release 使用，未把此误报描述成服务宕机。
+- 自动审批拒绝公网写入验收，理由是现有 `susu_cvm_test` 已有真实 beta 数据，要求针对新增合成宿舍的明确授权。已向用户说明并提出确认；未经回复不运行写入测试或原生在线验收。APK 构建默认只打包，手动在线原生验收独立选择。
+- 华为新 APP ID 创建表单已填在用户当前“苏宿”项目，未提交；用户待确认华为创建、华为新 AppSecret → 新极光通道、极光新 Master Secret → 自有 CVM `/etc/susu-cvm/push.env` 三个指定步骤。密钥不进 Git、日志或 APK。
 
 新旧 release 目录、备份路径、CI / APK 来源和实际送达结果将在完成后补记。荣耀 / vivo 既有资质限制仍需单独解决，不能用构建成功声称其离线厂商通道可用。
