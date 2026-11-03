@@ -1,8 +1,8 @@
 # CVM 精简后端：独立试用环境
 
-这是已部署的独立测试后端。**原 APK 仍连接 CloudBase，独立 CVM 手机测试包已发布，Android 31 原生验收通过。** 最新进度见 [独立手机测试](../../docs/operations/CVM_PHONE_TEST_20261103.md)，第一阶段实测见 [CVM 验证记录](../../docs/operations/CVM_BACKEND_20261103.md)。不含真实数据导入或厂商密钥。
+这是已部署的独立测试后端。**CVM 0.3.8 / code 2 已发布，实时同步与后台远程通知已在 Android 31 AOSP 验收通过；旧 CloudBase 包和服务保留。** 当前进度见 [0.3.8 发布记录](../../docs/operations/VERSION_0.3.8_CVM.md)和 [当前交接入口](../../CURRENT_STATE.md)，第一阶段实测见 [CVM 验证记录](../../docs/operations/CVM_BACKEND_20261103.md)。真实数据未导入；厂商密钥仅在服务端私有配置，不在本目录。
 
-实时升级见 [实时同步与通知](../../docs/operations/CVM_REALTIME_20261103.md)：现有库按台账执行增量迁移并先私有备份；WSS 使用独立 PG LISTEN 连接，验证 token / 当前成员 / 宿舍后只发送变更提示。`susu-cvm-push.service` 取代 CVM 每分钟通知 timer，事件唤醒 + 15 秒恢复检查，旧 CloudBase 单元不改。当前还没有推送密钥，发送关闭。
+实时升级见 [实时同步与通知](../../docs/operations/CVM_REALTIME_20261103.md)：现有库按台账执行增量迁移并先私有备份；WSS 使用独立 PG LISTEN 连接，验证 token / 当前成员 / 宿舍后只发送变更提示。`susu-cvm-push.service` 取代 CVM 每分钟通知 timer，事件唤醒 + 15 秒恢复检查，旧 CloudBase 单元不改。当前已配置独立推送应用，发送为 `enabled=true / mode=production`；华为实体锁屏送达仍待验收。
 
 ## 组成和权限
 
@@ -31,7 +31,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -czf dist/susu-cvm-test.tgz -C dist/cvm .
 
 使用 [已固定主机公钥的 SSH 接入](../../docs/operations/CVM_ACCESS_20261103.md)上传包。在已安装 PostgreSQL 18 / Node 的专用试用 CVM，将包解到**新的** `/opt/susu-cvm/releases/<version>`，在该目录运行 `sudo sh install-test.sh`。不要覆盖旧 release 目录。安装脚本只对新建的 `susu_cvm_test` 初始化；已有库须匹配 schema 标记，否则拒绝执行。后续 schema 变更必须设计增量迁移，不能修改标记或重跑 bootstrap。
 
-安装脚本保留前一个 release 的软链接，设置数据库资源参数并重启测试 PG，启用 API、每分钟通知维护、每天北京时间 03:30 本地备份。**不开放防火墙、不安装 Docker、不切换 APK、不读取原环境密钥。**
+安装脚本保留前一个 release 的软链接，设置数据库资源参数并重启测试 PG，启用 API、事件驱动通知 daemon、每天北京时间 03:30 本地备份；旧每分钟通知 timer 停用。**不开放防火墙、不安装 Docker、不切换 APK、不读取原环境密钥。**
 
 ## 接口
 
@@ -47,7 +47,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -czf dist/susu-cvm-test.tgz -C dist/cvm .
 
 IP 总限流每分钟 300 次、凭证每分钟 120 次，限流表最多 2048 项。只在显式启用且对端为本机 127.0.0.1 时，信任由 nginx 强制覆盖的 `X-Susu-Client-IP`；不信任 `X-Forwarded-For`。nginx 另按实际 TCP 来源限流，每秒 5 次、突发 20 次。SQL 错误仅映射到安全代码，不返回数据库正文；PIN 不匹配由业务函数返回 `PIN_INVALID` / `PIN_LOCKED`，以提交失败计数。
 
-通知 runner 使用共享的租约/CID/重试状态机，但直接连接本机数据库，没有 CloudBase 管理 key。systemd 每分钟执行一个有界批次；推送关闭时仍结算超时投票并维护保留期。当前发送配置保持关闭，没有提供厂商密钥，也没有向设备发送。本机定时查询不会产生 CloudBase PG 活跃窗口消耗。
+通知 daemon 使用共享的租约/CID/重试状态机，但直接连接本机数据库，没有 CloudBase 管理 key。PG 提交信号唤醒派发，15 秒恢复检查处理重试与到期结算；单次唤醒最多八批、每批八条。发送关闭时仍结算超时投票并维护保留期。当前正式发送已开启，凭据位于 root-only `/etc/susu-cvm/push.env`；不读取或打印其值。本机数据库查询不会产生 CloudBase PG 活跃窗口消耗。
 
 ## 验证和备份
 
@@ -56,9 +56,10 @@ IP 总限流每分钟 300 次、凭证每分钟 120 次，限流表最多 2048 �
 - 服务器：`node /opt/susu-cvm/current/verify.cjs`，35 请求合成验收；`load.cjs` 为 8 客户端 / 160 同步的有界验收，可能触发限流，不用于生产。`runtime-role-check.cjs` 必须以 OS 用户 susu_api 运行。
 - `restart-check.cjs before` 创建私有临时凭证；重启 PG 和 API 后执行 `after` 验证原会话恢复并删除临时文件。仅是服务重启，不能等同于已验证整机重启。
 - `backup-test.sh` 以 postgres 执行，写入 `/var/backups/susu-cvm/`（0700），dump / 摘要为 0600，原子落盘，本地保留 7 天。自动备份仍在同一台机器；下载到本机的私有副本须另行保存，不能提交 Git。
+- 11 月 4 日发布后只读检查及私有备份副本见 [检查记录](../../docs/operations/CVM_POST_RELEASE_20261104.md)。备份的 SHA / `pg_restore --list` 检查仅验证传输完整性和目录可读，不替代完整还原演练。
 - 还原到单独新建 `susu_cvm_restore_test`：预先建立原运行角色，用 `pg_restore --exit-on-error` 保留 owner、GRANT 和策略。先暂停维护 timer，避免对比期间源数据变化，再以 postgres 运行 `restore-check.cjs`；它对比全部表数据、表权限、函数权限、RLS 开关和策略，不打印记录。完成后恢复 timer。
 - pg_dump 不替代角色/系统配置备份；恢复到另一台主机还须重建 OS/PG 角色、peer 认证、数据库 CONNECT/TEMP 权限和 systemd 配置。异机还原仍待演练。
 
 ## 回滚
 
-只有服务代码变化、schema 标记仍为 `cvm-test-1` 时，才可将 `/opt/susu-cvm/current` 指向已知旧 release 并重启 API / timer；也可停止这三个 CVM 测试单元及两个 timer，以及测试 nginx。无需动 CloudBase。不要将软链接回滚当作数据库迁移回滚；不要删除数据库或清空客户端数据。真实数据与 Auth 关联迁移、通知密钥传输另行办理；用户已要求手机测试包独立安装，不覆盖原 App。
+只有服务代码变化、schema 标记仍为 `cvm-test-1` 时，才可将 `/opt/susu-cvm/current` 指向已知兼容的旧 release 并重启 API / daemon；保留新增 schema，不逆向删除数据。需要临时停止发送时用管理员 `set_push_delivery_enabled(false)`，保留业务消息；需要停止服务时明确停 API / daemon / 备份 timer 及测试 nginx，无需动 CloudBase。不要将软链接回滚当作数据库迁移回滚；不要删除数据库或清空客户端数据。真实数据与 Auth 关联迁移另行办理；用户已要求 CVM 包独立安装，不覆盖 CloudBase App。
