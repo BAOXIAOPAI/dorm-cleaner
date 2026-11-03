@@ -67,4 +67,4 @@ systemctl stop susu-cvm-notifications.service
 systemctl enable --now susu-cvm-api.service susu-cvm-push.service susu-cvm-backup.timer
 systemctl restart susu-cvm-api.service
 systemctl restart susu-cvm-push.service
-curl --fail --silent http://127.0.0.1:8787/healthz
+curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:8787/healthz
