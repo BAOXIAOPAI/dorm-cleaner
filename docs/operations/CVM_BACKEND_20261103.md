@@ -31,6 +31,8 @@
 | 备份还原 | 最终快照还原到单独新库；19 张表 / 155 行完全一致，表/函数权限、RLS 开关与策略一致；私有备份下载到 Mac 后 SHA-256 一致 |
 | 跨机器链路 | 开发机通过固定主机公钥校验的 SSH 隧道执行同一 35 请求验收通过；该轮 P95 260ms、最大 297ms，不能替代手机网络验收 |
 
+源码提交 `2533978ebfbd996c1f670071ee3868f3d00a2124` 的两组远端检查均成功：[CVM PG18 / 原生身份 / 受限角色 HTTP / 业务回归](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41581540643)、[App 153 项回归 / 原有五组数据库回归 / Web 与 Android 资源导出](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41581540652)。服务器最终 release 为 `/opt/susu-cvm/releases/cvm-test-20261103.1`，`BUILD.json` 对应该源码提交，API、维护 timer 和备份 timer 最终均为 active，维护最近执行成功。
+
 权限回归最初尝试在 postgres 会话 `SET ROLE susu_api` 后测试切换角色，发现 PostgreSQL 的 SET ROLE 授权仍按 session_user 判断，因此该夹具无法证明实际账号边界。已修正为角色成员关系断言，并另用真实 OS susu_api → peer 登录验收，未放宽任何运行账号权限。
 
 性能数字仅代表本轮短时合成请求，不能推广为公网手机延迟、容量上限或长期稳定性。原接口执行角色约束未改；CVM 新入口只增加直接数据库适配，CloudBase 原入口仍要求原环境和服务端 key。
