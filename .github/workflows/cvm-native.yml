@@ -65,6 +65,9 @@ jobs:
           NODE
       - name: Enable KVM for the emulator
         run: |
+          # This job installs existing APKs; hosted-runner NDK/.NET caches are unused.
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/share/dotnet
+          df -h "$HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
