@@ -241,6 +241,7 @@ def main():
     assert 'com.dorm.cleaner.cloudbaseverify' in adb('shell', 'pm', 'path', OLD_PACKAGE)
     (OUT/'RESULT.json').write_text(json.dumps({
         'ok': True, 'package': PACKAGE, 'coexistsWith': OLD_PACKAGE,
+        'apkCommit': metadata['commit'], 'versionCode': metadata['versionCode'],
         'oldVersionCode': 4, 'realtimeVerified': realtime, 'upgradeVerified': upgrade, 'backgroundPushVerified': VERIFY_PUSH,
         'checks': ['isolated install', 'HTTPS create dorm', 'manual task participants', 'leader poll', 'complete cleaning', 'cleaning records', 'force-stop restore'] + (['two remote joins without refresh'] if realtime else []) + (['background remote notification', 'notification opens poll', 'disable unregisters device'] if VERIFY_PUSH else []),
         'realDeviceDeliveryTested': False,
