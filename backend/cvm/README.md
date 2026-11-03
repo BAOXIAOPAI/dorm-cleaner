@@ -1,16 +1,16 @@
 # CVM 精简后端：独立试用环境
 
-这是已部署的第一阶段测试后端，**当前 APK 仍连接 CloudBase**。部署及实测记录见 [CVM 验证记录](../../docs/operations/CVM_BACKEND_20261103.md)。不含真实数据导入、公网入口或厂商密钥。
+这是已部署的独立测试后端。**原 APK 仍连接 CloudBase，独立 CVM 手机测试包已发布，Android 31 原生验收通过。** 最新进度见 [独立手机测试](../../docs/operations/CVM_PHONE_TEST_20261103.md)，第一阶段实测见 [CVM 验证记录](../../docs/operations/CVM_BACKEND_20261103.md)。不含真实数据导入或厂商密钥。
 
 ## 组成和权限
 
 - Ubuntu 原生 PostgreSQL 18 + Node 22.22.1，API 连接池上限 4；App 本机开发继续使用 Node 24.18 / pnpm 11.5.1。
-- API 仅监听 `127.0.0.1:8787`；PostgreSQL 仅 Unix socket，没有数据库 TCP 端口。用 SSH 隧道访问，不能直接配置成手机 HTTP 入口。
+- API 仅监听 `127.0.0.1:8787`；PostgreSQL 仅 Unix socket，没有数据库 TCP 端口。手机测试另用 nginx 的 `https://192.0.2.10:443` 反代，不开放 8787。专用 CA 仅由独立测试包对该 IP 信任，普通浏览器不会自动信任。
 - 原生随机 256 位 bearer token，数据库只保存 SHA-256；有效期 30 天，可在过期前续期，退出会吊销。安装 ID、成员 ID、昵称均不能充当凭证。过期清理解除身份绑定，保留成员及业务数据。
 - `susu_api` / `susu_worker` 使用独立 OS 用户和 PostgreSQL peer 认证，无数据库口令；均为 NOINHERIT、非 owner、非 superuser、无 BYPASSRLS。API 只能切到 anon，后台只能切到 service_role。
 - API 从私有会话表验证凭证后，在**同一个事务/连接**中设置服务端 claims 和 `SET LOCAL ROLE anon`，再执行固定白名单 RPC；不提供任意 SQL、表 REST、调用者自报 sub 或管理员接口。数据库继续执行宿舍隔离及实际身份校验。
 - 从已提交的七个不可变业务迁移组装新库，只将环境标识替换为 `susu-cvm-test`。认证迁移独立放在 `auth.sql`；旧 CloudBase 和 Supabase SQL 未改写。
-- 当前没有客户端 CVM provider，也不声称与 CloudBase 登录协议兼容；界面和 Provider 的业务映射可复用，认证客户端需另行实现。
+- `src/api/cvmHttpCore.ts` 负责独立认证，复用 Provider 的业务映射；它不兼容 CloudBase 登录协议。新包不同包名，旧包、凭证、数据和更新清单保留。
 
 事务角色隔离遵循 [PostgreSQL SET ROLE 文档](https://www.postgresql.org/docs/current/sql-set-role.html)；HTTP 设置请求/头部超时、连接数与请求体上限，参见 [Node HTTP 文档](https://nodejs.org/api/http.html)。
 
@@ -43,7 +43,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -czf dist/susu-cvm-test.tgz -C dist/cvm .
 | `POST /v1/session/logout` | `{}`；解除成员绑定、吊销会话 |
 | `POST /v1/rpc/<name>` | 与 `rpc.cjs` 白名单一致的具名业务参数；直接返回业务 JSON |
 
-IP 总限流每分钟 300 次、凭证每分钟 120 次，限流表最多 2048 项，不信任 forwarded IP。部署公网反代前需明确代理和限流策略，当前不是可直接公网发布的配置。SQL 错误仅映射到安全代码，不返回数据库正文；PIN 不匹配由业务函数返回 `PIN_INVALID` / `PIN_LOCKED`，以提交失败计数。
+IP 总限流每分钟 300 次、凭证每分钟 120 次，限流表最多 2048 项。只在显式启用且对端为本机 127.0.0.1 时，信任由 nginx 强制覆盖的 `X-Susu-Client-IP`；不信任 `X-Forwarded-For`。nginx 另按实际 TCP 来源限流，每秒 5 次、突发 20 次。SQL 错误仅映射到安全代码，不返回数据库正文；PIN 不匹配由业务函数返回 `PIN_INVALID` / `PIN_LOCKED`，以提交失败计数。
 
 通知 runner 使用共享的租约/CID/重试状态机，但直接连接本机数据库，没有 CloudBase 管理 key。systemd 每分钟执行一个有界批次；推送关闭时仍结算超时投票并维护保留期。当前发送配置保持关闭，没有提供厂商密钥，也没有向设备发送。本机定时查询不会产生 CloudBase PG 活跃窗口消耗。
 
@@ -59,4 +59,4 @@ IP 总限流每分钟 300 次、凭证每分钟 120 次，限流表最多 2048 �
 
 ## 回滚
 
-只有服务代码变化、schema 标记仍为 `cvm-test-1` 时，才可将 `/opt/susu-cvm/current` 指向已知旧 release 并重启 API / timer；也可停止这三个 CVM 测试单元及两个 timer。无需动 CloudBase。不要将软链接回滚当作数据库迁移回滚；不要删除数据库或清空客户端数据。公网 HTTPS、新客户端、真实数据与 Auth 关联迁移、通知密钥传输和新版 APK 另行交付。
+只有服务代码变化、schema 标记仍为 `cvm-test-1` 时，才可将 `/opt/susu-cvm/current` 指向已知旧 release 并重启 API / timer；也可停止这三个 CVM 测试单元及两个 timer，以及测试 nginx。无需动 CloudBase。不要将软链接回滚当作数据库迁移回滚；不要删除数据库或清空客户端数据。真实数据与 Auth 关联迁移、通知密钥传输另行办理；用户已要求手机测试包独立安装，不覆盖原 App。

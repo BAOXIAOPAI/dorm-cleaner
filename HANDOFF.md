@@ -4,7 +4,7 @@
 
 用户明确要求 CVM 单独测试，不覆盖以前版本。因此后续 CVM 测试包必须使用 **`苏宿 CVM 测试` / `com.dorm.cleaner.cvmtest`**，与 `com.dorm.cleaner.cloudbaseverify` 并存；这条要求优先于下文“同包名升级”的旧迁移计划。
 
-手机接入已实现，公网 HTTPS 和客户端完整业务链路通过，原生构建与验收进行中。新进度见 [独立手机测试记录](docs/operations/CVM_PHONE_TEST_20261103.md)。旧 APK、CloudBase、数据和下载清单均保留。
+独立手机包已发布：0.3.7 / code 1。公网 HTTPS、客户端完整业务、Android 31 原生全流程与新旧包共存验收已通过，本机签名和远端摘要已核对。新进度见 [独立手机测试记录](docs/operations/CVM_PHONE_TEST_20261103.md)。旧 APK、CloudBase、数据和下载清单均保留。
 
 ## 最新：CVM 精简测试后端已部署
 

@@ -4,7 +4,7 @@
 
 ## CVM 独立测试后端
 
-已部署 PostgreSQL + Node 精简测试后端，完成原生身份、数据库权限、真实 HTTP 业务、并发幂等、服务重启和备份还原验证；153 项回归及两平台资源导出通过。入口仅回环 / SSH 隧道，CVM 推送关闭。当前 APK 和 CloudBase 服务继续运行，尚未迁移真实数据或发布新 APK。下一步为 HTTPS、客户端接入与数据/身份迁移演练，详见 [CVM 实测及待办](docs/operations/CVM_BACKEND_20261103.md)。
+已部署 PostgreSQL + Node 精简测试后端，完成身份、权限、并发幂等、服务重启和备份还原验证。后续已接好独立客户端与 HTTPS，163 项回归及真实客户端业务链路通过，独立安卓包 0.3.7 / code 1 已发布，Android 31 原生完整流程和新旧包共存验收通过。**用户要求保留以前版本，CVM 必须使用新包名 `com.dorm.cleaner.cvmtest` 并存测试，不能覆盖 CloudBase 旧包或替换旧下载清单。** CVM 推送关闭，真实数据不迁移。最新见 [独立手机测试](docs/operations/CVM_PHONE_TEST_20261103.md)，前一阶段见 [后端实测](docs/operations/CVM_BACKEND_20261103.md)。
 
 ## 当前可安装版本
 
