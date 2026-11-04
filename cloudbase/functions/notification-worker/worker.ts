@@ -82,6 +82,14 @@ function createWorker(env: (key: string) => string | undefined, fetcher: typeof 
                   // Huawei WORK classification for this app was approved on 2026-11-02.
                   // Persist it with the CID; an existing retry keeps its exact original request.
                   const request = makeJPushPayload(job, mode);
+                  if (!cloudbase) {
+                    // Huawei also classifies notifications rendered locally by JPush.
+                    // WORK maps to CATEGORY_REMINDER / default local importance.
+                    // https://docs.jiguang.cn/jpush/client/Android/android_channel_id
+                    const android = (request.notification as { android: Record<string, unknown> }).android;
+                    android.category = 'CATEGORY_REMINDER';
+                    android.priority = 0;
+                  }
                   const options = request.options as Record<string, unknown>;
                   request.options = { ...options, classification: 1, third_party_channel: {
                     ...(options.third_party_channel as Record<string, unknown> || {}),

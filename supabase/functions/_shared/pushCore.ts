@@ -78,7 +78,10 @@ export function makeJPushPayload(job: PushJob, mode: DeliveryMode, now = Date.no
   const actionable = job.kind === 'POLL_STARTED' || (job.kind === 'POLL_APPROVED' && job.title === '轮到你打扫了');
   return {
     platform: ['android'], audience: { registration_id: [job.registrationId] },
-    notification: { android: { title: '苏宿', channel_id: actionable ? 'susu_actions' : 'susu_results', priority: actionable ? 1 : 0, display_foreground: '0', alert: `${title}，打开查看最新状态。`,
+    // Keep the foreground display preference introduced on 2026-11-04.
+    // The subsequent locked-phone failure persisted; this is not a proven fix
+    // for the Huawei delivery/display incident.
+    notification: { android: { title: '苏宿', channel_id: actionable ? 'susu_actions' : 'susu_results', priority: actionable ? 1 : 0, display_foreground: '1', alert: `${title}，打开查看最新状态。`,
       intent: { url: 'intent:#Intent;action=android.intent.action.MAIN;end' },
       extras: { notification_id: job.notificationId, dorm_id: job.dormId, task_id: job.taskId, poll_id: job.pollId, kind: job.kind } } },
     // Forced ospush routing is VIP-only. Keep the free-account secondary_push

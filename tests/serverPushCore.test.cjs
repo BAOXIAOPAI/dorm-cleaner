@@ -28,7 +28,8 @@ test('lock-screen request contains generic wording and validated routing IDs',()
   const payload=makeJPushPayload(job,'test',Date.parse('2026-10-30T11:00:00.000Z'));
   assert.equal(JSON.stringify(payload).includes(job.title),false);
   assert.equal(payload.notification.android.channel_id,'susu_actions');
-  assert.equal(payload.notification.android.display_foreground,'0');
+  // Preserve the foreground preference; this assertion is not device delivery evidence.
+  assert.equal(payload.notification.android.display_foreground,'1');
   assert.deepEqual(payload.notification.android.intent,{url:'intent:#Intent;action=android.intent.action.MAIN;end'});
   assert.deepEqual(payload.options.third_party_channel,{vivo:{push_mode:1}});
   assert.throws(()=>makeJPushPayload(job,'production',Date.parse(job.expiresAt)),/EXPIRED/);

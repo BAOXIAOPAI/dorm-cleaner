@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createNotificationWorker } = require('../cloudbase/functions/notification-worker/worker.ts');
+const { createNotificationWorker, createDirectNotificationWorker } = require('../cloudbase/functions/notification-worker/worker.ts');
 const core = require('../supabase/functions/_shared/pushCore.ts');
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const env = { CLOUDBASE_ENV_ID: 'susu-example-project', CLOUDBASE_APIKEY: 'server-only-fixture', JPUSH_APP_KEY: 'a'.repeat(24), JPUSH_MASTER_SECRET: 'b'.repeat(24) };
@@ -22,7 +22,8 @@ function fixture(options = {}) {
     if (options.fetcher) return options.fetcher(url, init);
     return new Response(JSON.stringify(url.includes('/cid?') ? { cidlist:[cid] } : { msg_id:'12345678901234567890' }), { status:200 });
   };
-  const run = createNotificationWorker(key => (options.env || env)[key], fetcher, rpc);
+  const getEnv = key => (options.env || env)[key];
+  const run = options.direct ? createDirectNotificationWorker(getEnv, rpc, fetcher) : createNotificationWorker(getEnv, fetcher, rpc);
   return { run, calls, requests };
 }
 test('notification worker has no network path without a server key or for another environment', async () => {
@@ -83,8 +84,33 @@ test('new CloudBase notifications use approved Huawei WORK classification in bot
     assert.equal(request.options.classification,1);
     assert.deepEqual(request.options.third_party_channel.huawei,{category:'WORK',importance:'NORMAL'});
     assert.equal(request.options.third_party_channel.vivo?.push_mode,mode==='test'?1:undefined);
+    assert.equal(request.notification.android.category,undefined);
+    assert.equal(request.notification.android.priority,1);
     assert.deepEqual(JSON.parse(f.requests[1].init.body),request);
   }
+});
+test('new CVM work reminders classify both local JPush and vendor Huawei paths before persistence', async () => {
+  for (const mode of ['test','production']) for (const kind of ['POLL_STARTED','POLL_APPROVED','POLL_REJECTED','POLL_EXPIRED','CLEANING_COMPLETED']) {
+    const f = fixture({direct:true,jobs:[{...job,kind}],state:{enabled:true,mode,testRegistrationIds:['registrationTest']}});
+    await f.run();
+    const request = f.calls.find(c=>c.name==='persist_push_request').args.p_request;
+    assert.equal(request.notification.android.category,'CATEGORY_REMINDER');
+    assert.equal(request.notification.android.priority,0);
+    assert.equal(request.notification.android.channel_id,kind==='POLL_STARTED'?'susu_actions':'susu_results');
+    assert.deepEqual(request.notification.android.extras,{notification_id:job.notificationId,dorm_id:job.dormId,task_id:job.taskId,poll_id:job.pollId,kind});
+    assert.deepEqual(request.options.third_party_channel.huawei,{category:'WORK',importance:'NORMAL'});
+    assert.equal(request.options.classification,1);
+    assert.equal(request.options.third_party_channel.vivo?.push_mode,mode==='test'?1:undefined);
+    assert.deepEqual(JSON.parse(f.requests[1].init.body),request);
+  }
+});
+test('CVM retries preserve the entire old request and CID even without a local category', async () => {
+  const providerRequest = {...core.makeJPushPayload(job,'production'),cid};
+  const f = fixture({direct:true,jobs:[{...job,providerRequest}]});
+  assert.equal((await f.run()).accepted,1);
+  assert.equal(f.requests.length,1);
+  assert.deepEqual(JSON.parse(f.requests[0].init.body),providerRequest);
+  assert.ok(!f.calls.some(c=>c.name==='persist_push_request'));
 });
 test('test allowlist and revoked in-flight claims prevent sends', async () => {
   const unlisted = fixture({ jobs:[{ ...job, registrationId:'registrationOther' }] });
