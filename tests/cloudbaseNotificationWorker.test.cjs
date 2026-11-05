@@ -90,13 +90,14 @@ test('new CloudBase notifications use approved Huawei WORK classification in bot
   }
 });
 test('new CVM work reminders classify both local JPush and vendor Huawei paths before persistence', async () => {
-  for (const mode of ['test','production']) for (const kind of ['POLL_STARTED','POLL_APPROVED','POLL_REJECTED','POLL_EXPIRED','CLEANING_COMPLETED']) {
+  for (const mode of ['test','production']) for (const kind of ['POLL_STARTED','POLL_APPROVED','POLL_REJECTED','POLL_EXPIRED','CLEANING_COMPLETED','POLL_REMINDER']) {
     const f = fixture({direct:true,jobs:[{...job,kind}],state:{enabled:true,mode,testRegistrationIds:['registrationTest']}});
     await f.run();
     const request = f.calls.find(c=>c.name==='persist_push_request').args.p_request;
     assert.equal(request.notification.android.category,'CATEGORY_REMINDER');
-    assert.equal(request.notification.android.priority,0);
-    assert.equal(request.notification.android.channel_id,kind==='POLL_STARTED'?'susu_actions':'susu_results');
+    // Every business notice uses HIGH priority + the HIGH-importance channel.
+    assert.equal(request.notification.android.priority,1);
+    assert.equal(request.notification.android.channel_id,'susu_actions');
     assert.deepEqual(request.notification.android.extras,{notification_id:job.notificationId,dorm_id:job.dormId,task_id:job.taskId,poll_id:job.pollId,kind});
     assert.deepEqual(request.options.third_party_channel.huawei,{category:'WORK',importance:'NORMAL'});
     assert.equal(request.options.classification,1);

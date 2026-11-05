@@ -36,6 +36,7 @@ jobs:
       - run: pnpm --dir backend/cvm install --ignore-workspace --frozen-lockfile --ignore-scripts
       - run: node scripts/build-cvm.cjs
       - run: psql -X -v ON_ERROR_STOP=1 -f tests/cvm.integration.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f tests/cvm.poll-reminders.integration.sql
       - run: psql -X -v ON_ERROR_STOP=1 -f tests/cvm.push-acceptance.integration.sql
       - run: node dist/cvm/verify-events.cjs
       - name: Verify HTTP with the constrained API database role

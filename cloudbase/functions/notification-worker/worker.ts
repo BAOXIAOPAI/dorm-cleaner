@@ -84,11 +84,14 @@ function createWorker(env: (key: string) => string | undefined, fetcher: typeof 
                   const request = makeJPushPayload(job, mode);
                   if (!cloudbase) {
                     // Huawei also classifies notifications rendered locally by JPush.
-                    // WORK maps to CATEGORY_REMINDER / default local importance.
+                    // WORK maps to CATEGORY_REMINDER. Priority stays HIGH so the phone
+                    // can request a banner and sound, subject to OS/user settings. The silent
+                    // results channel delivered shade-only notices on 2026-11-05;
+                    // HIGH-channel banner behavior still needs device verification.
                     // https://docs.jiguang.cn/jpush/client/Android/android_channel_id
                     const android = (request.notification as { android: Record<string, unknown> }).android;
                     android.category = 'CATEGORY_REMINDER';
-                    android.priority = 0;
+                    android.priority = 1;
                   }
                   const options = request.options as Record<string, unknown>;
                   request.options = { ...options, classification: 1, third_party_channel: {
