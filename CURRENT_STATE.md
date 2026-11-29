@@ -1,6 +1,8 @@
 # 当前交接入口
 
-更新于北京时间 2026-11-27。先读 `AGENTS.md`、本文件和最新诊断记录。`HANDOFF.md` 保留交付历史。11 月 5 日真机已收到过真实业务通知，高优先级横幅和两阶段提醒仍待真机验收。保留 `docs/STATUS.md` 等原有未提交工作。
+更新于北京时间 2026-11-29。先读 `AGENTS.md`、本文件和最新诊断记录。`HANDOFF.md` 保留交付历史。11 月 5 日真机已收到过真实业务通知，高优先级横幅和两阶段提醒仍待真机验收。保留 `docs/STATUS.md` 等原有未提交工作。
+
+**12 月 1 日前优先处理旧版通知凭据。** 按签发记录，CloudBase 0.3.7 定时函数使用的服务端 key 于北京时间 **（原凭据到期时间已省略）** 到期。11 月 29 日管理控制台不可访问，线上轮换状态待核实。若仍使用该 key，到期后旧版后台通知、投票到期的定时结算和定时清理会暂停。恢复管理访问后，按下文核验。
 
 ## 当前独立体验：CVM 0.3.8 / code 2
 
@@ -88,3 +90,11 @@ CVM 为一个月试用资源，准确到期日尚未核实，不自动续费。H
 默认 [下载页](https://baoxiaopai.github.io/susu-downloads/)仍保留 **0.3.7 / build4“苏宿云端体验”**，包名 `com.dorm.cleaner.cloudbaseverify`。该包华为 AppID `100000002`，发送已开启、每 15 分钟处理，厂商通道及 WORK 分类已完成。11 月 2 日的设备 0 和维护 11:23 是历史快照，不当作当前统计。
 
 旧版详情见 [0.3.7 交付](docs/operations/VERSION_0.3.7_NOTIFICATIONS.md)、[CloudBase 用户指南](docs/USER_GUIDE.md)和 [CloudBase 手机验收表](docs/operations/ANDROID_0.3.7_ACCEPTANCE.md)。不要把其调度间隔、身份或厂商配置套用 CVM。CloudBase 服务端凭据记录的到期时间为北京时间 （原凭据到期时间已省略），到期前需按原用途安排轮换；旧服务未因 CVM 上线而停止。
+
+**轮换与验收**
+
+1. 在目标环境 `susu-example-project` 的管理控制台核对 `example-worker` 的有效期，以及函数 `susu-notifications` 最近一次配置更新时间和调度结果。若已轮换，核实新凭据对应的有效期。
+2. 若仍使用原凭据，在同一环境为该函数换用同用途、30 天有效的服务端 key，仅更新函数的 `CLOUDBASE_APIKEY`。记录变更时间和新到期日，验收前保留仍有效的旧 key 作为回退。
+3. 等待下一次 15 分钟自然调度，核对该次函数执行成功，再从 CloudBase 数据库只读查询 `SELECT maintenance_last_run_at FROM dorm_private.push_delivery_config WHERE singleton`，确认时间晚于配置变更。函数的 `validate-provider` 单独检查极光，不能用它验收 CloudBase 数据库鉴权。
+
+11 月 29 日本地使用模拟 401 验证，旧版函数在第一个数据库维护调用处中断，尚未领取通知。独立 CVM 0.3.8 通过本机数据库运行，模拟空队列通过。当天 12:35:27 在 CVM 实际查到最近成功维护时间 12:35:14，正式发送已开启，待发和发送中均为 0。
