@@ -32,3 +32,14 @@ Thumbs.db
 
 # Independent Sites checkout (backed up in its own source repository)
 download_site/
+
+# 抢购辅助工具的本地状态（登录态 / 日志 / 依赖）
+tools/seckill/.profile/
+tools/seckill/logs/
+tools/seckill/node_modules/
+tools/seckill/config.json
+
+# 本机协作记录、实名排班表和独立抢购工具
+.workbuddy/
+docs/roster/
+tools/seckill/

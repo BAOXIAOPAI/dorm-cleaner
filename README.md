@@ -1,6 +1,8 @@
 # 苏宿 · 宿舍清洁协作
 
-后续会话先读 [当前交接入口](CURRENT_STATE.md)：当前版本为 CloudBase 0.3.7，旧交接中的 Supabase / 0.3.4 状态属于历史阶段。
+最新发布的安卓安装包是 **苏宿 CVM 0.3.8 / build 2**。截至 2026 年 12 月 9 日，原 CVM 服务器已停服。该包的多人同步和后台推送依赖原服务器。本机演示仍可从源码运行。[项目状态](CURRENT_STATE.md) · [0.3.8 安装包与发布记录](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.8-cvm.1)
+
+公开源码中的 CVM 地址、测试 CA、云环境和推送应用标识均为示例值。本机演示可直接运行。自行部署联网版时，请在私有构建副本中统一配置自己的 HTTPS 地址、受信任的 CA、云环境和推送应用，并核对主机公钥。历史 APK 的签名与安装包校验以原发行文件为准。
 
 React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务按人员顺序轮换，室友发起投票，赞成达到半数（`ceil(N / 2)`）或舍长同意后进入待打扫，完成后记录历史并轮到下一人。
 
@@ -10,7 +12,7 @@ React Native + Expo 52 + TypeScript 编写的宿舍清洁管理应用。任务�
 
 ## 快速体验
 
-安卓安装包：[苏宿固定下载页](https://baoxiaopai.github.io/susu-downloads/)。可直接把这个地址分享给室友，无需私有仓库权限。0.3.7“苏宿云端体验”可覆盖 build3，服务端每 15 分钟处理后台通知；厂商通道与真机验收边界见 [0.3.7 交付记录](docs/operations/VERSION_0.3.7_NOTIFICATIONS.md)。
+历史安卓安装包分别保存在 [CVM 0.3.8 下载页](https://baoxiaopai.github.io/susu-downloads/cvm/) 和 [CloudBase 0.3.7 下载页](https://baoxiaopai.github.io/susu-downloads/)。下方步骤可在电脑上体验本机演示。
 
 普通用户的安装、创建寝室、邀请室友和日常操作见 [用户指南](docs/USER_GUIDE.md)。
 
