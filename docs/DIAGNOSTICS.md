@@ -4,7 +4,7 @@
 
 ## 当前云端体验版（2026-11-03）
 
-0.3.7 / build4「苏宿云端体验」已包含本机脱敏记录、Android 文字分享和用户主动上传入口。位置与 [用户指南](USER_GUIDE.md#7-遇到问题导出或上传日志)一致。CloudBase 真实 App 数据层的合成诊断上传、成员切换归属及退出已验证，见 [迁移实施记录](operations/CLOUDBASE_MIGRATION_PROGRESS_20261101.md)；实体手机分享、上传编号显示和异常捕获仍待验收，不以后台或脚本结果替代。
+0.3.7 / build4「苏宿云端体验」已包含本机脱敏记录、Android 文字分享和用户主动上传入口。CloudBase 真实 App 数据层的合成诊断上传、成员切换归属及退出已验证，见 [迁移实施记录](operations/CLOUDBASE_MIGRATION_PROGRESS_20261101.md)；实体手机分享、上传编号显示和异常捕获仍待验收，不以后台或脚本结果替代。
 
 CloudBase 与下方旧 Supabase 部署记录有两处区别：上传使用经认证的 `submit_diagnostic_report(p_report jsonb, p_member_id uuid)`，服务端核对当前成员并冻结提交归属；报告正文仍不包含成员 ID。相同身份、成员及相同完整报告幂等，每个安装认证身份每小时最多六份新报告。报告保留 30 天，由 15 分钟通知维护任务在按日清理门槛到期后执行，不使用旧 Supabase 的 03:15 Cron。不得把这些清理安排混为同一后端。
 

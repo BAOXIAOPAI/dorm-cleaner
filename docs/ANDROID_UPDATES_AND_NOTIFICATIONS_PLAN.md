@@ -402,6 +402,6 @@ APK 的下载流量可能比通知更显著，按“实际 APK 体积 × 下载�
 - [极光 Android 厂商通道](https://docs.jiguang.cn/jpush/client/Android/android_3rd_guide)：各厂商集成和配置要求，不代表本项目已获资格。
 - [Supabase Cron](https://supabase.com/docs/guides/cron)：服务端调度能力。
 - [Android 版本规则](https://developer.android.com/studio/publish/versioning)：versionCode 与升级规则。
-- [当前用户指南](USER_GUIDE.md)、[Android 构建与签名](ANDROID_PREVIEW.md)、[数据库说明](DATABASE.md)：已有交付与操作边界。
+- [Android 构建与签名](ANDROID_PREVIEW.md)、[数据库说明](DATABASE.md)：已有交付与操作边界。
 
 已有指南中个别历史段落仍沿用旧品牌名，判断当前安装包以 0.3.2 的版本记录和实际配置为准。本轮没有顺带改写其他文档或应用内容。

@@ -22,25 +22,25 @@
 
 APK SHA-256：`9b725ae6158f8c4afe3adef638d85bd7bb9e55f1e600b3ecbc0a049289952c62`。已验证原固定签名、构建来源和 ZIP 完整性；真机安装与原生检查更新仍需体验反馈。当前没有 OTA 或已验收的可靠后台推送。2026-10-30 通知及诊断后端已部署，0.3.4 / versionCode 7 客户端候选构建进行中；实际派发仍关闭，公开下载站仍为 0.3.3，见[实施记录](RELEASE_AND_NOTIFICATION_PROGRESS.md)。
 
-## 0.3.2 苏宿：下载与安装
+## 历史版本 0.3.2
 
-当前版本：[v0.3.2-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.2-preview.1)。下载 `hezhu-0.3.2-preview.apk`，安装后名称为“苏宿”。使用原体验签名和包名，versionCode 5，可覆盖升级。
+当前版本：[v0.3.2-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.2-preview.1)。应用显示名称为“苏宿”。使用原体验签名和包名，versionCode 5，可覆盖升级。
 
 原生源提交 `66b459b7ba083dbe65ea91a372b02955c3f5fee0`，[构建 40863280727](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40863280727) 通过。已检查 Android 资源中的“苏宿”名称、包内两份衬线字体的品牌字形、原签名指纹一致，以及云端公开配置和资源完整性。真机安装和系统显示仍待反馈。
 
-SHA-256：`5042a409f6de7cd15506b7c95f981fca386d6fa1ec874b8844bc16e1ede46cf7`。操作见 [用户指南](USER_GUIDE.md)。
+SHA-256：`5042a409f6de7cd15506b7c95f981fca386d6fa1ec874b8844bc16e1ede46cf7`。
 
 ## 历史版本 0.3.1
 
-历史体验版本：[v0.3.1-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.1-preview.1)。下载 `hezhu-0.3.1-preview.apk`，使用与 0.3.0 相同的私有体验签名，versionCode 提高为 4，可覆盖升级。新寝室默认空任务，首页使用紧凑任务列表，主要操作保留在首屏。
+历史体验版本：[v0.3.1-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.1-preview.1)。使用与 0.3.0 相同的私有体验签名，versionCode 提高为 4，可覆盖升级。新寝室默认空任务，首页使用紧凑任务列表，主要操作保留在首屏。
 
 原生源提交 `86d317d52b491fbb615960d64a7961a07defc662`，[构建 40857184107](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40857184107) 通过。已验证 v2/v3 签名、原签名指纹一致、内置云端公开配置、三份字体、arm64/arm32 运行库和 CRC；真机安装与系统交互仍待反馈。
 
-SHA-256：`d39740c988efd2a2b817dcde5c92a76f83545cf4449bc7caa90e558de93bcabf`。详细操作见 [用户指南](USER_GUIDE.md)。
+SHA-256：`d39740c988efd2a2b817dcde5c92a76f83545cf4449bc7caa90e558de93bcabf`。
 
 ## 历史版本 0.3.0
 
-已签署版本：[v0.3.0-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.0-preview.1)。下载 `hezhu-0.3.0-preview.apk` 后传到 Android 手机安装，启动时不需要 Metro。首次进入创建自己的宿舍、记住邀请码/昵称/PIN，再让室友加入；云端协作需要联网。私有 GitHub 附件需要仓库访问权限，本机副本在 `dist/android-preview/`。
+已签署版本：[v0.3.0-preview.1](https://github.com/BAOXIAOPAI/dorm-cleaner/releases/tag/v0.3.0-preview.1)。APK 启动无需 Metro。本机副本在 `dist/android-preview/`。
 
 原生构建：[40826862920](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/40826862920)，源提交 `08992f2bd1e3fc0fe295aa83623221fad6f380cf`。本机已验证 APK v2/v3 签名、CRC、内置云端公开配置和字体/运行库；真机安装与系统交互仍待验收。附件的 `.build.json` 保留完整构建与签名来源。
 

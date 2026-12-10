@@ -26,11 +26,11 @@
 
 12 月 4 日早间，CVM 0.3.8 下载页返回 HTTP 200，更新清单指向 build 2。公网健康接口通过专用 CA 校验。API、推送服务与备份定时器均在运行，03:30 备份任务报告成功。查询时推送处于正式发送模式，上次维护距查询约 2 秒，待发送和发送中的通知均为 0。CVM 试用到期日仍待腾讯云控制台确认。
 
-## 当前独立体验：CVM 0.3.8 / code 2
+## 历史版本 CVM 0.3.8 / code 2
 
 - **已发布**，不是准备中：[独立下载页](https://baoxiaopai.github.io/susu-downloads/cvm/) / [公开 Release](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.8-cvm.1)。App 为“苏宿 CVM 测试”，包名 `com.dorm.cleaner.cvmtest`，原 CVM 签名覆盖 code 1，保留会话和记录。
 - 用户要求保留以前版本。旧 CloudBase / preview 包、后端、数据、签名、默认下载清单及历史 APK 均保留；不要跨包覆盖、卸载清数据或擅自停旧服务。CVM 不与旧后端共享邀请码或身份，真实数据迁移尚未执行。
-- APK 来源 `1bead403e143c85becacc058008a7d7bc16f641a`，标签 `v0.3.8-cvm.1`。SHA-256 `8d7c425a3c952136c49c8accd37adcfc9a1b481a581512f8cfe80d6451a5718e`，66,186,175 字节。安装及来源见 [0.3.8 发布记录](docs/operations/VERSION_0.3.8_CVM.md)。
+- APK 来源 `1bead403e143c85becacc058008a7d7bc16f641a`，标签 `v0.3.8-cvm.1`。SHA-256 `8d7c425a3c952136c49c8accd37adcfc9a1b481a581512f8cfe80d6451a5718e`，66,186,175 字节。构建来源见 [0.3.8 发布记录](docs/operations/VERSION_0.3.8_CVM.md)。
 - 类型检查、168 项回归、平台导出与同提交 CI 通过。Android 31 AOSP 模拟器验收通过覆盖升级保留会话、远端操作实时刷新、完整业务、后台远程通知、点击对应投票和关闭注销。旧 CloudBase 保持安装。**这些结果不能替代华为 / 荣耀 / iQOO 实体手机验收。**
 
 ## 11 月 27 日下载与更新核验
@@ -111,7 +111,7 @@ CVM 为一个月试用资源，准确到期日尚未核实，不自动续费。H
 
 默认 [下载页](https://baoxiaopai.github.io/susu-downloads/)仍保留 **0.3.7 / build4“苏宿云端体验”**，包名 `com.dorm.cleaner.cloudbaseverify`。该包华为 AppID `100000002`，发送已开启、每 15 分钟处理，厂商通道及 WORK 分类已完成。11 月 2 日的设备 0 和维护 11:23 是历史快照，不当作当前统计。
 
-旧版详情见 [0.3.7 交付](docs/operations/VERSION_0.3.7_NOTIFICATIONS.md)、[CloudBase 用户指南](docs/USER_GUIDE.md)和 [CloudBase 手机验收表](docs/operations/ANDROID_0.3.7_ACCEPTANCE.md)。旧版与 CVM 使用独立的通知服务和凭据。
+旧版详情见 [0.3.7 交付](docs/operations/VERSION_0.3.7_NOTIFICATIONS.md)和 [CloudBase 手机验收表](docs/operations/ANDROID_0.3.7_ACCEPTANCE.md)。旧版与 CVM 使用独立的通知服务和凭据。
 
 **轮换与验收**
 

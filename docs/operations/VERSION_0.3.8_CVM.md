@@ -2,13 +2,6 @@
 
 2026-11-03：完成前台实时同步与服务端后台通知。覆盖原“苏宿 CVM 测试”0.3.7，保留原会话与记录；旧 CloudBase 包、数据、推送应用、默认下载清单和历史 APK 保留。
 
-## 安装与使用
-
-- [独立 CVM 下载页](https://baoxiaopai.github.io/susu-downloads/cvm/)
-- [公开 Release](https://github.com/BAOXIAOPAI/susu-downloads/releases/tag/v0.3.8-cvm.1)
-- [APK](https://github.com/BAOXIAOPAI/susu-downloads/releases/download/v0.3.8-cvm.1/susu-0.3.8-cvm-test.apk)
-- 直接安装到已有 CVM App，无需卸载。阅读用途说明并允许系统通知，或在顶部“消息”开启，等待“设备已登记”。关闭会注销设备。
-
 ## 来源与验证
 
 - 包名 `com.dorm.cleaner.cvmtest`，Android 7.0+，arm64-v8a / armeabi-v7a / x86_64。

@@ -8,7 +8,7 @@
 
 本机 APK 位于 `dist/cloudbase-apk/build-cb0b93d/susu-cloudbase-business-preview.apk`；也可从 [原生构建产物](https://github.com/BAOXIAOPAI/dorm-cleaner/actions/runs/41290961277) 下载 `susu-cloudbase-business-preview`。已核验的源码标签为 `v0.3.6-cloudbase-business.1`，完整来源与哈希见 [进度记录](CLOUDBASE_MIGRATION_PROGRESS_20261101.md#业务体验版交付记录)。
 
-此版本连接独立 CloudBase 测试环境，尚未导入真实成员、PIN hash 或履约记录。请新建一个测试宿舍，用邀请码让另一台手机加入；账号的昵称和 PIN 由你们自行填写。本机切成员仍需昵称和 PIN，不提供预置宿舍的免 PIN 切换。
+此版本连接独立 CloudBase 测试环境，尚未导入真实成员、PIN hash 或履约记录。
 
 ## 手机操作
 
@@ -19,8 +19,6 @@
 5. 查看个人消息并标已读；另一成员的个人消息和已读状态应隔离。前台刷新后可见消息，不承诺关 App 后推送。
 6. 彻底关闭再打开，检查成员身份和数据恢复。保留安装超过两小时后再打开，另记会话恢复结果；不需要导出设备日志。
 7. 退出后用原昵称和 PIN 重新进入。可让另一设备登录同一成员，原设备应失去该成员授权；错误 PIN 不应替换仍有效的旧绑定。
-
-反馈只需说明卡在哪一步、看到的提示和操作时间；无需发送 PIN 或访问令牌。
 
 ## 本轮开发侧已实测
 
